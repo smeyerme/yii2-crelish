@@ -26,19 +26,37 @@ class UnconfirmedController extends BotDetectionController
         $this->thresholds = array_merge($this->thresholds, $thresholds);
     }
 
-    /** Steps 3, 7, 9, 10, 11 and 12 of the nightly run (no remote lists) */
+    /** Steps 3, 7, 8, 9, 10, 11 and 12 of the nightly run (no remote lists) */
     public function rescore(): array
     {
         $this->sessionScores = [];
         $this->scoreUserAgents();
         $this->scoreSinglePageSessions();
+        $this->scoreDatacenterIps();
         $this->scoreUnconfirmedSessions();
         $this->applyComboBoosts();
-        $this->capUnconfirmedScores();
+        $this->capSuspicionOnlyScores();
         $this->commitScores();
         $this->deleteHighConfidenceBots();
 
         return $this->sessionScores;
+    }
+
+    protected function getDatacenterIpService(): \giantbits\crelish\components\DatacenterIpService
+    {
+        return new class extends \giantbits\crelish\components\DatacenterIpService {
+            public function refreshCache(): int
+            {
+                return 0;
+            }
+
+            public function isDatacenterIp(string $ip): array|false
+            {
+                return $ip === '43.154.1.1'
+                    ? ['provider' => 'Tencent Building', 'cidr' => 'ASN:132203', 'suspected_only' => true]
+                    : false;
+            }
+        };
     }
 
     public function stdout($string)
@@ -132,5 +150,17 @@ echo "\nRule with a broken date\n";
 setUp();
 unconfirmedController(['browser_confirmation_since' => 'soon'])->rescore();
 check('nothing is judged', 0, state('scraper'));
+
+echo "\nSuspected network\n";
+setUp();
+unconfirmedSession('crawler', date('Y-m-d', strtotime('-1 day')) . ' 10:00:00', date('Y-m-d', strtotime('-1 day')) . ' 10:00:02', 1);
+unconfirmedSession('crawlerPages', date('Y-m-d', strtotime('-1 day')) . ' 10:00:00', date('Y-m-d', strtotime('-1 day')) . ' 10:00:02', 3);
+unconfirmedSession('crawlerOld', date('Y-m-d', strtotime('-1 day')) . ' 10:00:00', date('Y-m-d', strtotime('-1 day')) . ' 10:00:02', 2, UA_CHROME_100);
+Yii::$app->db->createCommand("UPDATE analytics_sessions SET ip_address = '43.154.1.1' WHERE session_id LIKE 'crawler%'")->execute();
+$scores = unconfirmedController([])->rescore();
+check('a confirmed single page from it becomes suspected, not a bot', [2, 69], [state('crawler'), $scores['crawler']['score'] ?? null]);
+check('so does a longer visit', 2, state('crawlerPages'));
+check('an outdated browser from it is kept as suspected too', 2, state('crawlerOld'));
+check('a confirmed visitor elsewhere stays a visitor', 0, state('person'));
 
 analyticsDone();

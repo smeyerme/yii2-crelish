@@ -249,6 +249,27 @@ class DatacenterIpService extends Component
   ];
 
   /**
+   * Networks whose visitors are treated as suspected, never as deleted bots by
+   * this alone. Matched against the ASN owner as GeoLite2 spells it, which for
+   * Tencent is not "Tencent Cloud". Nov 2026: 4,171 sessions in 14 days from
+   * these networks passed the browser confirmation, 4 showed signs of a person.
+   *
+   * @var string[]
+   */
+  protected array $suspectedAsnPatterns = [
+    'Tencent',
+    'HUAWEI CLOUDS',
+    'Huawei Cloud',
+    'LogicWeb',
+    'HostRoyale',
+    'IPXO',
+    'EGIHosting',
+    'QuickPacket',
+    'Sprious',
+    'UAB code200',
+  ];
+
+  /**
    * @var array|null Cached parsed IP ranges
    */
   private ?array $_parsedRanges = null;
@@ -268,6 +289,12 @@ class DatacenterIpService extends Component
       return false;
     }
 
+    // A suspected network wins over a listed range: the list also holds Tencent
+    $asnResult = $this->isHostingAsn($ip);
+    if ($asnResult !== false && !empty($asnResult['suspected_only'])) {
+      return $asnResult;
+    }
+
     foreach ($ranges as $range) {
       if ($this->ipInRange($ipLong, $range['start'], $range['end'])) {
         return [
@@ -277,8 +304,7 @@ class DatacenterIpService extends Component
       }
     }
 
-    // Fallback: try ASN-based lookup if configured
-    $asnResult = $this->isHostingAsn($ip);
+    // Fallback: the ASN-based lookup, if configured
     if ($asnResult !== false) {
       return $asnResult;
     }
@@ -615,6 +641,16 @@ class DatacenterIpService extends Component
           return [
             'provider' => $orgName,
             'cidr' => 'ASN:' . ($record->autonomousSystemNumber ?? 'unknown'),
+          ];
+        }
+      }
+
+      foreach ($this->suspectedAsnPatterns as $pattern) {
+        if (stripos($orgName, $pattern) !== false) {
+          return [
+            'provider' => $orgName,
+            'cidr' => 'ASN:' . ($record->autonomousSystemNumber ?? 'unknown'),
+            'suspected_only' => true,
           ];
         }
       }
