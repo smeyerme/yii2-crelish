@@ -49,6 +49,7 @@ class BotDetectionController extends Controller
   const SCORE_IP_VOLUME_ANOMALY = 30; // Many sessions from same IP
   const SCORE_SINGLE_PAGE_SESSION = 20; // Session with only 1 page view
   const SCORE_BROWSER_UNCONFIRMED = 50; // No browser ever confirmed a page (suspected, never deleted by itself)
+  const SCORE_NETWORK_SUSPECTED = 50;   // From a network that sends crawlers (suspected, never deleted by itself)
 
   /**
    * @var DatacenterIpService|null Datacenter IP detection service
@@ -232,7 +233,7 @@ class BotDetectionController extends Controller
     // Phase 2: Apply combination bonuses
     $this->stdout("\n[10/12] Applying combination bonuses...\n", Console::FG_CYAN);
     $this->applyComboBoosts();
-    $this->capUnconfirmedScores();
+    $this->capSuspicionOnlyScores();
 
     // Phase 3: Commit scores to database
     $this->stdout("\n[11/12] Committing confidence scores...\n", Console::FG_CYAN);
@@ -896,15 +897,24 @@ class BotDetectionController extends Controller
   }
 
   /**
-   * A missing confirmation makes a session suspected, never a deleted bot:
-   * a session that reaches the bot threshold only through it stays just below.
+   * A missing confirmation or a suspected network makes a session suspected,
+   * never a deleted bot: a session that reaches the bot threshold only through
+   * them stays just below.
    */
-  protected function capUnconfirmedScores(): void
+  protected function capSuspicionOnlyScores(): void
   {
     foreach ($this->sessionScores as &$data) {
-      if (in_array('browser_unconfirmed', $data['reasons'], true)
+      $points = 0;
+      foreach ($data['reasons'] as $reason) {
+        if ($reason === 'browser_unconfirmed') {
+          $points += self::SCORE_BROWSER_UNCONFIRMED;
+        } elseif (str_starts_with($reason, 'network_suspected:')) {
+          $points += self::SCORE_NETWORK_SUSPECTED;
+        }
+      }
+      if ($points > 0
         && $data['score'] >= self::SCORE_HIGH_CONFIDENCE
-        && $data['score'] - self::SCORE_BROWSER_UNCONFIRMED < self::SCORE_HIGH_CONFIDENCE) {
+        && $data['score'] - $points < self::SCORE_HIGH_CONFIDENCE) {
         $data['score'] = self::SCORE_HIGH_CONFIDENCE - 1;
       }
     }
@@ -967,7 +977,11 @@ class BotDetectionController extends Controller
           }
           $providerCounts[$provider]++;
 
-          $this->addScore($session['session_id'], self::SCORE_DATACENTER_IP, 'datacenter_ip:' . $provider);
+          if (!empty($datacenterInfo['suspected_only'])) {
+            $this->addScore($session['session_id'], self::SCORE_NETWORK_SUSPECTED, 'network_suspected:' . $provider);
+          } else {
+            $this->addScore($session['session_id'], self::SCORE_DATACENTER_IP, 'datacenter_ip:' . $provider);
+          }
           $scored++;
         }
       }
@@ -1788,7 +1802,7 @@ class BotDetectionController extends Controller
         $ip = $session['ip_address'];
         $datacenterInfo = $service->isDatacenterIp($ip);
 
-        if ($datacenterInfo !== false) {
+        if ($datacenterInfo !== false && empty($datacenterInfo['suspected_only'])) {
           $provider = $datacenterInfo['provider'];
 
           // Track provider counts

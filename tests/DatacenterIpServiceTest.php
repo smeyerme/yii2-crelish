@@ -63,6 +63,11 @@ if ($asnDb !== '' && file_exists($asnDb)) {
     $hit = $service->isHostingAsn('47.82.8.1');
     check('ASN lookup finds Alibaba for 47.82.8.1', true, $hit !== false && stripos($hit['provider'], 'Alibaba') !== false);
     check('ASN lookup leaves a Swiss residential address alone', false, $service->isHostingAsn('84.226.1.1'));
+    $tencent = $service->isDatacenterIp('43.154.1.1');
+    check('Tencent is a suspected network, also inside a listed range', true, !empty($tencent['suspected_only']));
+    $huawei = $service->isDatacenterIp('1.92.1.1');
+    check('Huawei Cloud is a suspected network', true, !empty($huawei['suspected_only']));
+    check('Alibaba stays a plain datacenter', true, empty($service->isDatacenterIp('47.82.8.1')['suspected_only']));
 } else {
     echo "  skip ASN lookup against a database (set ASN_DB)\n";
 }

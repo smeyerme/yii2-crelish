@@ -147,6 +147,8 @@ Next to ipcat, a few cloud ranges that the public lists miss are always checked 
 
 **Detected providers:** Amazon/AWS, Google Cloud, Microsoft/Azure, DigitalOcean, Linode, Vultr, OVH, Hetzner, Alibaba Cloud, Tencent Cloud, Oracle Cloud, Rackspace, Scaleway, Cloudflare, Fastly, Leaseweb, and more.
 
+**Suspected networks (0.30.18):** Tencent, Huawei Cloud, LogicWeb, HostRoyale, IPXO, EGIHosting, QuickPacket, Sprious and code200 send crawlers that run JavaScript and so pass the browser confirmation. A session from one of them gets +50 (`network_suspected:<owner>`): suspected, raw data kept, never deleted by this alone. The list is `DatacenterIpService::$suspectedAsnPatterns`, and the patterns match the owner name as GeoLite2 spells it.
+
 ## CLI Commands
 
 ### `php yii crelish/bot-detection`
