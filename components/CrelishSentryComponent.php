@@ -156,9 +156,9 @@ class CrelishSentryComponent extends Component
 
       Sentry\init($config);
       $this->initialized = true;
-
-      // Set user context if available
-      $this->setUserContext();
+      // The user is added in beforeSend(), not here: asking the user component
+      // for the identity opens the PHP session, on every request (images
+      // included), and file sessions are locked per session.
 
       Yii::info('Sentry initialized successfully', 'crelish.sentry');
     } catch (\Exception $e) {
@@ -224,26 +224,19 @@ class CrelishSentryComponent extends Component
   /**
    * Set user context for Sentry
    */
-  private function setUserContext(): void
+  /**
+   * The identity only if the request has loaded it anyway (an admin page);
+   * never loads it, because that would open the session.
+   */
+  private function loadedIdentity(): ?\yii\web\IdentityInterface
   {
-    if (!$this->initialized || !Yii::$app->has('user', true)) {
-      return;
+    if (!Yii::$app->has('user', true)) {
+      return null;
     }
-
     try {
-      $user = Yii::$app->user;
-
-      if (!$user->getIsGuest() && $user->identity) {
-        Sentry\configureScope(function (Sentry\State\Scope $scope) use ($user) {
-          $scope->setUser([
-            'id' => $user->identity->uuid ?? $user->id,
-            'username' => $user->identity->username ?? 'unknown',
-            'email' => $user->identity->email ?? null,
-          ]);
-        });
-      }
+      return Yii::$app->user->getIdentity(false);
     } catch (\Throwable $e) {
-      // Ignore errors in user context setting
+      return null;
     }
   }
 
@@ -407,6 +400,15 @@ class CrelishSentryComponent extends Component
 
     if (isset(Yii::$app->params['crelish']['version'])) {
       $event->setTag('crelish_version', Yii::$app->params['crelish']['version']);
+    }
+
+    $identity = $this->loadedIdentity();
+    if ($identity !== null && $event->getUser() === null) {
+      $event->setUser(Sentry\UserDataBag::createFromArray([
+        'id' => (string)($identity->uuid ?? $identity->getId()),
+        'username' => $identity->username ?? null,
+        'email' => $identity->email ?? null,
+      ]));
     }
 
     // Add request information if available
