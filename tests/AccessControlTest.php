@@ -196,6 +196,39 @@ accessApp(1);
 check('role 1: user logout runs', true, $result);
 check('public routes are listed in one place', ['user/login', 'user/logout', 'asset/glide', 'asset/download', 'track/click'], array_keys(CrelishAccess::PUBLIC_ROUTES));
 
+echo "\nPublic media never ask for the identity (no session, no session lock)\n";
+// Asking for the identity (isGuest, getIdentity) starts the PHP session. File
+// sessions are locked per session, so a page whose images all go through glide
+// would load them one after another. glide/download must never ask for it.
+class AccessTestRecordingUser extends \yii\web\User
+{
+    public bool $identityRequested = false;
+
+    public function getIdentity($autoRenew = true)
+    {
+        $this->identityRequested = true;
+        return parent::getIdentity($autoRenew);
+    }
+}
+$recordingUser = fn() => Yii::$app->set('user', [
+    'class' => AccessTestRecordingUser::class,
+    'identityClass' => AccessTestIdentity::class,
+    'enableSession' => false,
+    'loginUrl' => ['crelish/user/login'],
+]);
+foreach (['glide', 'download'] as $actionId) {
+    accessApp();
+    $recordingUser();
+    Yii::$app->requestedRoute = "crelish/asset/$actionId"; // as the router sets it before the controller exists
+    runGuard(\giantbits\crelish\controllers\AssetController::class, 'asset', $actionId);
+    check("guest: asset $actionId never asks for the identity", false, Yii::$app->user->identityRequested);
+}
+accessApp();
+$recordingUser();
+Yii::$app->requestedRoute = 'crelish/asset/index';
+runGuard(\giantbits\crelish\controllers\AssetController::class, 'asset', 'index');
+check('guest: asset index (admin) still asks for the identity', true, Yii::$app->user->identityRequested);
+
 echo "\nAsset API is not open to guests\n";
 accessApp();
 $guestActions = [];

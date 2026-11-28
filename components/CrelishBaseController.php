@@ -42,6 +42,14 @@ class CrelishBaseController extends Controller
 
     Yii::$app->view->title = ucfirst($this->id);
     
+    // Admin list filters live in the session, and the admin JS needs the user.
+    // Public media requests skip both: loading either starts the PHP session,
+    // and file sessions are locked per session, so every image of a page
+    // would be served one after another.
+    if (!$this->usesAdminSession()) {
+      return;
+    }
+
     // Handle common session and query parameters
     $this->handleSessionAndQueryParams('cr_content_filter');
     $this->handleSessionAndQueryParams('cr_status_filter');
@@ -52,6 +60,17 @@ class CrelishBaseController extends Controller
 
       Yii::$app->view->registerJs($js, \yii\web\View::POS_HEAD);
     }
+  }
+
+  /**
+   * Whether this request needs the admin session state (list filters, current
+   * user). Controllers that also serve public media override this for those
+   * actions. Runs in init(), before the action exists, so it can only look at
+   * the requested route.
+   */
+  protected function usesAdminSession(): bool
+  {
+    return true;
   }
 
   public function behaviors()

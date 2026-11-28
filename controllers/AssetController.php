@@ -49,6 +49,10 @@ class AssetController extends CrelishBaseController
     return [
       'access' => [
         'class' => AccessControl::class,
+        // Public media skip the filter entirely: checking roles loads the user
+        // and starts the PHP session, and file sessions are locked per session,
+        // so every image of a page would be served one after another.
+        'except' => ['glide', 'download'],
         'rules' => [
           [
             // Public frontend media (see CrelishAccess::PUBLIC_ROUTES); everything else, incl. api-*, is admin only
@@ -64,6 +68,14 @@ class AssetController extends CrelishBaseController
         ],
       ],
     ];
+  }
+
+  /** Public media (glide, download) must not open the session; see CrelishBaseController::init(). */
+  protected function usesAdminSession(): bool
+  {
+    $route = (string)Yii::$app->requestedRoute;
+    $actionId = substr($route, strrpos('/' . $route, '/'));
+    return !in_array($actionId, ['glide', 'download'], true);
   }
 
   public function init()
