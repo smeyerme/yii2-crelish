@@ -1286,8 +1286,10 @@ SCRIPT;
     // Split on whitespace following a sentence terminator, but only when
     // the next sentence begins with an uppercase letter (any script).
     // Avoids tokenising in-number dots (German "1.700"), abbreviations
-    // followed by lowercase ("z.B. später"), and the like.
-    $sentences = preg_split('/(?<=[.!?])\s+(?=\p{Lu})/u', $plain) ?: [$plain];
+    // followed by lowercase ("z.B. später"), and the like. A period right
+    // after a digit is an ordinal or a date ("4. Dezember", "30. Internationale"
+    // — German capitalises nouns), never a sentence end.
+    $sentences = preg_split('/(?<=[.!?])(?<!\d\.)\s+(?=\p{Lu})/u', $plain) ?: [$plain];
     if (!empty($sentences)) {
       $out = '';
       foreach ($sentences as $i => $sentence) {
