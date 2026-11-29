@@ -81,30 +81,33 @@ class CrelishCanonicalHelper extends Component
     // Set available languages with domains from params.php or use defaults
     $this->availableLanguages = $paramsConfig['availableLanguages'] ?? $this->availableLanguages;
     if (empty($this->availableLanguages)) {
-      // Default configuration with separate domains
-      $this->availableLanguages = [
-        'de' => [
-          'name' => 'Deutsch',
-          'hreflang' => 'de',
-          'domain' => 'https://spielegesellschaft.ch'
-        ],
-        'fr' => [
-          'name' => 'Français',
-          'hreflang' => 'fr',
-          'domain' => 'https://societe-des-jeux.ch'
-        ],
-        'it' => [
-          'name' => 'Italiano',
-          'hreflang' => 'it',
-          'domain' => 'https://societa-dei-giochi.ch'
-        ],
-        'en' => [
-          'name' => 'English',
-          'hreflang' => 'en',
-          'domain' => 'https://gaming-society.ch'
-        ]
-      ];
+      // No per-site configuration: the site's own languages on its own host.
+      // Entries without a domain go through CrelishBaseHelper::urlFromSlug()
+      // (absolute, current host, langprefix as configured). Never name another
+      // project's domains here — a site without config would point its
+      // canonical and hreflang at them.
+      $this->availableLanguages = self::ownLanguages();
     }
+  }
+
+  /**
+   * The site's languages (params['crelish']['languages'], else the app
+   * language) as hreflang entries without a domain.
+   */
+  private static function ownLanguages(): array
+  {
+    $codes = Yii::$app->params['crelish']['languages'] ?? [];
+    if (!is_array($codes) || $codes === []) {
+      $codes = [Yii::$app->language];   // 'fr-CH' → 'fr' below
+    }
+    $languages = [];
+    foreach ($codes as $code) {
+      $code = strtolower(substr((string)$code, 0, 2));
+      if ($code !== '') {
+        $languages[$code] = ['name' => $code, 'hreflang' => $code];
+      }
+    }
+    return $languages;
   }
 
   /**
