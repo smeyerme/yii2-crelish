@@ -37,7 +37,7 @@ class LinkedRecordsService
         $bySection = [];
         $uncategorised = [];
         foreach ($rows as $row) {
-            if (array_key_exists($row['section'], $c->sectionItems)) {
+            if ($row['section'] !== null && array_key_exists($row['section'], $c->sectionItems)) {
                 $bySection[$row['section']][] = $row;
             } else {
                 $uncategorised[] = $row;

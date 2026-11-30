@@ -64,6 +64,7 @@ $ins('c3', PA, 'pk3', 'sponsor', 'Mécènes', 1);
 $ins('c4', PA, 'pk1', 'sponsor', 'Mécènes', 2, 1);
 $ins('c5', PA, 'pk2', 'sponsor', null, 5);
 $ins('c6', PA, 'pk3', 'legacy', null, 1);
+$ins('cN', PA, 'pk3', null, null, 2);
 $ins('cB', PB, 'pk1', 'partner', null, 1);
 
 $svc = new LinkedRecordsService($db, 'child', 'picked');
@@ -79,7 +80,7 @@ check('row shape', ['uuid' => 'c2', 'title' => 'Beta GmbH', 'state' => 2, 'sort'
 check('null group first, then the named group', [null, 'Mécènes'], array_column($sections[2]['groups'], 'value'));
 check('named group rows', ['c3', 'c4'], array_column($sections[2]['groups'][1]['rows'], 'uuid'));
 check('other parent rows excluded', false, in_array('cB', array_merge(...array_map(fn($s) => array_merge(...array_map(fn($g) => array_column($g['rows'], 'uuid'), $s['groups'] ?: [['rows' => []]])), $sections)), true));
-check('unknown section value lands in uncategorised', ['c6'], array_column($sections[5]['groups'][0]['rows'], 'uuid'));
+check('unknown and NULL section values land in uncategorised', ['c6', 'cN'], array_column($sections[5]['groups'][0]['rows'], 'uuid'));
 check('not collapsed below collapseOver', false, $sections[1]['collapsed']);
 $flatSvc = $svc->sections(LinkedRecordsConfig::fromField($field(['ctype' => 'x', 'foreignKey' => 'event', 'pick' => 'sponsor', 'sort' => 'sortOrder']), $definitionFor), PA);
 check('without section config a single unnamed section', [[null, '']], array_map(fn($s) => [$s['value'], $s['label']], $flatSvc));
