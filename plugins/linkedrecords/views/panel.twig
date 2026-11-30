@@ -1,0 +1,116 @@
+{#
+  linkedRecords panel. linkedrecords.js fetches this template again from
+  /crelish/linked-records/panel after every change and swaps the root element.
+  Inputs carry no name and buttons are type="button": the panel sits inside the
+  parent's form and must never post or submit it.
+#}
+<div class="crelish-linked-records" data-lr-root
+     data-parent-ctype="{{ parentCtype }}"
+     data-field="{{ fieldKey }}"
+     data-parent="{{ parent }}"
+     data-pick="{{ hasPick ? '1' : '0' }}"
+     data-urls="{{ urls|json_encode }}">
+  <div class="lr-label form-label">{{ label }}</div>
+
+  {% if parent is empty %}
+    <p class="lr-note">{{ t('crelish', 'Erst speichern, dann Einträge hinzufügen.') }}</p>
+  {% elseif error %}
+    <div class="alert alert-danger lr-config-error" role="alert">
+      {{ t('crelish', 'Dieses Feld ist falsch konfiguriert.') }} <code>{{ error }}</code>
+    </div>
+  {% else %}
+    <div class="alert alert-danger lr-error" role="alert" hidden
+         data-message="{{ t('crelish', 'Die Änderung konnte nicht gespeichert werden.') }}"></div>
+
+    {% for section in sections %}
+      <section class="lr-section{% if section.collapsed %} is-collapsed{% endif %}" data-lr-scope data-section="{{ section.value }}">
+        <header class="lr-section-head">
+          {% if section.collapsed %}
+            <button type="button" class="lr-toggle" data-lr-action="toggle" aria-expanded="false"
+                    title="{{ t('crelish', 'Ein- oder ausblenden') }}" aria-label="{{ t('crelish', 'Ein- oder ausblenden') }}">
+              <i class="fa-sharp fa-regular fa-chevron-down" aria-hidden="true"></i>
+            </button>
+          {% endif %}
+          {% if section.label is not empty %}
+            <span class="lr-section-label">{{ section.label }}</span>
+          {% endif %}
+          <span class="lr-count">{{ section.count }}</span>
+          <span class="lr-bulk">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-lr-action="bulk" data-state="2"{% if section.count == 0 %} disabled{% endif %}>{{ t('crelish', 'Alle online') }}</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-lr-action="bulk" data-state="1"{% if section.count == 0 %} disabled{% endif %}>{{ t('crelish', 'Alle offline') }}</button>
+          </span>
+        </header>
+
+        <div class="lr-section-body">
+          {% for group in section.groups %}
+            <div class="lr-group" data-lr-scope data-subsection="{{ group.value }}">
+              {% if group.value is not null %}
+                <div class="lr-group-head">
+                  <span class="lr-group-label">{{ group.value }}</span>
+                  <span class="lr-bulk">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-lr-action="bulk" data-state="2">{{ t('crelish', 'Alle online') }}</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-lr-action="bulk" data-state="1">{{ t('crelish', 'Alle offline') }}</button>
+                  </span>
+                </div>
+              {% endif %}
+              <ul class="lr-rows" data-section="{{ section.value }}" data-subsection="{{ group.value }}">
+                {% for row in group.rows %}
+                  <li class="lr-row{% if not row.online %} is-offline{% endif %}" data-uuid="{{ row.uuid }}">
+                    <span class="lr-handle" draggable="true" title="{{ t('crelish', 'Verschieben') }}">
+                      <i class="fa-sharp fa-regular fa-grip-vertical" aria-hidden="true"></i>
+                    </span>
+                    <span class="lr-title">{{ row.title is empty ? t('crelish', 'Ohne Titel') : row.title }}</span>
+                    <span class="form-check form-switch lr-switch">
+                      <input type="checkbox" class="form-check-input" role="switch" data-lr-switch
+                             aria-label="{{ t('crelish', 'Online') }}" title="{{ t('crelish', 'Online') }}"{% if row.online %} checked{% endif %}>
+                    </span>
+                    <a class="lr-icon" href="{{ row.editUrl }}" target="_blank" rel="noopener"
+                       title="{{ t('crelish', 'Bearbeiten') }}" aria-label="{{ t('crelish', 'Bearbeiten') }}">
+                      <i class="fa-sharp fa-regular fa-pen" aria-hidden="true"></i>
+                    </a>
+                    <button type="button" class="lr-icon lr-remove" data-lr-action="remove"
+                            title="{{ t('crelish', 'Entfernen') }}" aria-label="{{ t('crelish', 'Entfernen') }}">
+                      <i class="fa-sharp fa-regular fa-trash" aria-hidden="true"></i>
+                    </button>
+                    <span class="lr-confirm">
+                      <span>{{ t('crelish', 'Wirklich entfernen?') }}</span>
+                      <button type="button" class="btn btn-sm btn-danger" data-lr-action="remove-confirm">{{ t('crelish', 'Entfernen') }}</button>
+                      <button type="button" class="btn btn-sm btn-link" data-lr-action="remove-cancel">{{ t('crelish', 'Abbrechen') }}</button>
+                    </span>
+                  </li>
+                {% endfor %}
+              </ul>
+              <button type="button" class="btn btn-sm btn-link lr-add" data-lr-action="add">{{ addLabel }}</button>
+            </div>
+          {% endfor %}
+
+          {% if hasSubsection %}
+            <div class="lr-group-new">
+              <button type="button" class="btn btn-sm btn-link lr-add" data-lr-action="group-open">{{ t('crelish', '+ Gruppe') }}</button>
+              <span class="lr-group-form" hidden>
+                <input type="text" class="form-control form-control-sm" data-lr-group-name maxlength="255" autocomplete="off"
+                       placeholder="{{ t('crelish', 'Name der Gruppe') }}" aria-label="{{ t('crelish', 'Name der Gruppe') }}">
+                <button type="button" class="btn btn-sm btn-primary" data-lr-action="group-next">{{ t('crelish', 'Weiter') }}</button>
+                <button type="button" class="btn btn-sm btn-link" data-lr-action="group-cancel">{{ t('crelish', 'Abbrechen') }}</button>
+              </span>
+            </div>
+          {% endif %}
+        </div>
+      </section>
+    {% endfor %}
+
+    {% if hasPick %}
+      <template data-lr-picker>
+        <div class="lr-picker">
+          <div class="lr-picker-bar">
+            <input type="search" class="form-control form-control-sm" data-lr-search autocomplete="off"
+                   placeholder="{{ t('crelish', 'Titel suchen') }}" aria-label="{{ t('crelish', 'Titel suchen') }}">
+            <button type="button" class="btn btn-sm btn-link" data-lr-action="picker-close">{{ t('crelish', 'Abbrechen') }}</button>
+          </div>
+          <ul class="lr-picker-results"></ul>
+          <p class="lr-picker-empty" hidden>{{ t('crelish', 'Keine Treffer') }}</p>
+        </div>
+      </template>
+    {% endif %}
+  {% endif %}
+</div>

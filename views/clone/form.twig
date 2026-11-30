@@ -1,0 +1,27 @@
+<div class="u-window-box-medium">
+  <div class="row">
+    <div class="col col-md-6">
+      <form method="post" action="{{ runUrl }}">
+        <input type="hidden" name="{{ csrfParam }}" value="{{ csrfToken }}">
+
+        <div class="card">
+          <div class="card-header">{{ t('crelish', 'Kopie erstellen (Entwurf)') }}</div>
+          <div class="card-body">
+            <p class="mb-3">{{ t('crelish', 'Kopie von') }}: <strong>{{ title }}</strong></p>
+
+            {% for input in inputs %}
+              <div class="mb-3">
+                <label class="form-label" for="clone-{{ input.key }}">{{ input.label }}</label>
+                <input type="{{ input.type }}" id="clone-{{ input.key }}" name="input[{{ input.key }}]"
+                       class="form-control" value="{{ input.value }}">
+              </div>
+            {% endfor %}
+
+            <button type="submit" class="btn btn-primary">{{ t('crelish', 'Kopie erstellen (Entwurf)') }}</button>
+            <a href="{{ backUrl }}" class="btn btn-link">{{ t('crelish', 'Abbrechen') }}</a>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

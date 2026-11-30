@@ -1,0 +1,265 @@
+/* linkedRecords panel. Colours come from the crelish tokens, so dark mode follows [data-theme="dark"]. */
+
+.crelish-linked-records {
+  margin-bottom: 1rem;
+}
+
+.crelish-linked-records.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.crelish-linked-records .lr-note {
+  color: var(--color-text-muted);
+  font-style: italic;
+  margin: 0;
+}
+
+.crelish-linked-records .lr-error {
+  padding: 0.375rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.crelish-linked-records .lr-section {
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  background: var(--color-bg-main);
+  margin-bottom: 0.75rem;
+}
+
+.crelish-linked-records .lr-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--color-bg-light);
+  border-bottom: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md) var(--border-radius-md) 0 0;
+}
+
+.crelish-linked-records .lr-section.is-collapsed .lr-section-head {
+  border-bottom: 0;
+  border-radius: var(--border-radius-md);
+}
+
+.crelish-linked-records .lr-section.is-collapsed .lr-section-body {
+  display: none;
+}
+
+.crelish-linked-records .lr-section-label {
+  font-weight: 600;
+  color: var(--color-text-dark);
+}
+
+.crelish-linked-records .lr-count {
+  min-width: 1.75rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--color-bg-secondary);
+  color: var(--color-text-dark);
+  font-size: 0.85em;
+  text-align: center;
+}
+
+.crelish-linked-records .lr-bulk {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.crelish-linked-records .lr-bulk .btn {
+  padding: 0 0.5rem;
+  font-size: 0.85em;
+}
+
+.crelish-linked-records .lr-toggle {
+  border: 0;
+  background: none;
+  color: var(--color-text-dark);
+  padding: 0 0.25rem;
+}
+
+.crelish-linked-records .lr-toggle i {
+  transition: transform 0.15s ease;
+}
+
+.crelish-linked-records .lr-section.is-collapsed .lr-toggle i {
+  transform: rotate(-90deg);
+}
+
+.crelish-linked-records .lr-section-body {
+  padding: 0.5rem 0.75rem;
+}
+
+.crelish-linked-records .lr-group + .lr-group {
+  margin-top: 0.5rem;
+}
+
+.crelish-linked-records .lr-group-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px dashed var(--color-border);
+}
+
+.crelish-linked-records .lr-group-label {
+  font-weight: 600;
+  font-size: 0.9em;
+  color: var(--color-text-muted);
+}
+
+.crelish-linked-records .lr-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 0.5rem;
+}
+
+/* An empty list is still a drop target */
+.crelish-linked-records .lr-rows:not(:has(> .lr-row)) {
+  min-height: 2rem;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--border-radius-sm);
+  margin: 0.25rem 0;
+}
+
+.crelish-linked-records .lr-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-dark);
+}
+
+.crelish-linked-records .lr-row:last-child {
+  border-bottom: 0;
+}
+
+.crelish-linked-records .lr-row.is-offline .lr-title {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-border);
+}
+
+.crelish-linked-records .lr-row.is-dragging {
+  opacity: 0.4;
+}
+
+.crelish-linked-records .lr-handle {
+  cursor: grab;
+  color: var(--color-text-muted);
+  padding: 0 0.25rem;
+}
+
+.crelish-linked-records .lr-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crelish-linked-records .lr-switch {
+  margin: 0;
+  min-height: 0;
+}
+
+.crelish-linked-records .lr-icon {
+  border: 0;
+  background: none;
+  padding: 0 0.25rem;
+  color: var(--color-text-muted);
+}
+
+.crelish-linked-records .lr-icon:hover,
+.crelish-linked-records .lr-icon:focus-visible {
+  color: var(--color-primary-light);
+}
+
+/* In-page confirm instead of a browser dialog */
+.crelish-linked-records .lr-confirm {
+  display: none;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.9em;
+}
+
+.crelish-linked-records .lr-row.is-confirming .lr-confirm {
+  display: inline-flex;
+}
+
+.crelish-linked-records .lr-row.is-confirming .lr-remove {
+  display: none;
+}
+
+.crelish-linked-records .lr-add {
+  padding-left: 0;
+  text-decoration: none;
+}
+
+.crelish-linked-records .lr-group-new {
+  margin-top: 0.25rem;
+}
+
+.crelish-linked-records .lr-group-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.crelish-linked-records .lr-group-form[hidden] {
+  display: none;
+}
+
+.crelish-linked-records .lr-group-form input {
+  width: 16rem;
+  max-width: 100%;
+}
+
+.crelish-linked-records .lr-picker {
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-sm);
+  background: var(--color-bg-main);
+  box-shadow: var(--shadow-md);
+  padding: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
+  max-width: 32rem;
+}
+
+.crelish-linked-records .lr-picker-bar {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.crelish-linked-records .lr-picker-results {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.crelish-linked-records .lr-picker-choice {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 0.25rem 0.5rem;
+  color: var(--color-text-dark);
+  border-radius: var(--border-radius-sm);
+}
+
+.crelish-linked-records .lr-picker-choice:hover,
+.crelish-linked-records .lr-picker-choice:focus-visible {
+  background: var(--color-bg-light);
+}
+
+.crelish-linked-records .lr-picker-empty {
+  margin: 0.25rem 0 0;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
