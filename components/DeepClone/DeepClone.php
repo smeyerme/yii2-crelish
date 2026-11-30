@@ -88,7 +88,7 @@ class DeepClone
     {
         $defaults = $this->callable($cloneConfig->defaults ?? null, 'defaults');
 
-        return $defaults === null ? [] : (array)$defaults($cloneConfig, $sourceRow);
+        return $defaults === null ? [] : (array)$defaults($sourceRow);
     }
 
     private function callable(?string $spec, string $what): ?callable

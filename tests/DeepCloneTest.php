@@ -30,9 +30,9 @@ final class CloneHooks
         throw new RuntimeException('hook failed');
     }
 
-    public static function defaults(object $config, array $source): array
+    public static function defaults(array $sourceRow): array
     {
-        return ['name' => $source['name'] . ' (copy)'];
+        return ['name' => $sourceRow['name'] . ' (copy)'];
     }
 }
 
