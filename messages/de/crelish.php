@@ -196,4 +196,8 @@ return [
   'Weiter' => 'Weiter',
   'Titel suchen' => 'Titel suchen',
   'Keine Treffer' => 'Keine Treffer',
+  'Kopie erstellen (offline)' => 'Kopie erstellen (offline)',
+  'Kopie von' => 'Kopie von',
+  'Abbrechen' => 'Abbrechen',
+  'Kopie erstellt (offline): {counts}' => 'Kopie erstellt (offline): {counts}',
 ];

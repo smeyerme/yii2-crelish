@@ -279,6 +279,21 @@ class HeaderBar extends Widget
   }
 
   /**
+   * URL behind the copy button of a record.
+   *
+   * Elements that opt in with `clone.deep` open the clone dialog; all others
+   * open the create form prefilled with the source record.
+   */
+  public static function cloneUrl(string $module, string $controller, string $ctype, string $uuid, ?object $definition): string
+  {
+    if (!empty($definition->clone->deep)) {
+      return \Yii::$app->urlManager->createUrl(["/{$module}/clone/form", 'ctype' => $ctype, 'uuid' => $uuid]);
+    }
+
+    return \Yii::$app->urlManager->createUrl(["/{$module}/{$controller}/create", 'ctype' => $ctype, 'prefill' => $uuid]);
+  }
+
+  /**
    * Initialize the predefined components
    */
   private function initComponents(): void
@@ -563,6 +578,7 @@ class HeaderBar extends Widget
         // with `prefill=<source_uuid>` so the create form opens pre-populated
         // with the source record's field values. No DB write happens on
         // click — the new record is only persisted when the editor saves.
+        // Elements whose definition has `clone.deep` open the clone dialog instead.
         $controller = \Yii::$app->controller->id;
         $module = \Yii::$app->controller->module->id;
         $ctype = \Yii::$app->request->get('ctype');
@@ -573,11 +589,13 @@ class HeaderBar extends Widget
           return '';
         }
 
-        $cloneUrl = \Yii::$app->urlManager->createUrl([
-          "/{$module}/{$controller}/create",
-          'ctype' => $ctype,
-          'prefill' => $uuid,
-        ]);
+        $cloneUrl = self::cloneUrl(
+          $module,
+          $controller,
+          $ctype,
+          $uuid,
+          \giantbits\crelish\components\CrelishDynamicModel::loadElementDefinition($ctype)
+        );
 
         return '<a class="c-button btn-clone c-button--info" href="' . $cloneUrl
              . '" title="' . \Yii::t('crelish', 'Clone') . '">'
