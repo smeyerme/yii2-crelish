@@ -18,7 +18,7 @@ shortLinkApp();
 $db = Yii::$app->db;
 
 $db->createCommand('CREATE TABLE parent (uuid varchar(36) PRIMARY KEY)')->execute();
-$db->createCommand('CREATE TABLE child (uuid varchar(36) PRIMARY KEY, event varchar(36), sponsor varchar(36), sponsorLevel varchar(50), groupLabel varchar(100), sortOrder integer, state integer, created integer, updated integer)')->execute();
+$db->createCommand('CREATE TABLE child (uuid varchar(36) PRIMARY KEY, event varchar(36), sponsor varchar(36), sponsorLevel varchar(50), groupLabel varchar(100), sortOrder integer, state integer, created integer, updated integer, label varchar(100) NOT NULL, weight integer NOT NULL)')->execute();
 $db->createCommand('CREATE TABLE picked (uuid varchar(36) PRIMARY KEY, systitle varchar(255), state integer)')->execute();
 $db->createCommand('CREATE TABLE translation (uuid varchar(36), source_model varchar(100), source_model_uuid varchar(36), source_model_attribute varchar(100), language varchar(10), translation text)')->execute();
 $db->createCommand('CREATE TABLE translation_meta (id integer primary key autoincrement, source_model varchar(100), source_model_uuid varchar(36), source_model_attribute varchar(100), language varchar(10), source_language varchar(10), source_hash varchar(64), output_hash varchar(64), model varchar(100), created integer)')->execute();
@@ -56,7 +56,7 @@ $db->createCommand()->batchInsert('picked', ['uuid', 'systitle', 'state'], [
     ['pk1', 'Alpha AG', 2], ['pk2', 'Beta GmbH', 2], ['pk3', 'Gamma SA', 2], ['pk4', 'Alphabet', 1], ['pk5', 'Gone', 0],
 ])->execute();
 $ins = fn(string $uuid, string $parent, ?string $pick, ?string $level, ?string $group, int $sort, int $state = 2) => $db->createCommand()->insert('child', [
-    'uuid' => $uuid, 'event' => $parent, 'sponsor' => $pick, 'sponsorLevel' => $level, 'groupLabel' => $group, 'sortOrder' => $sort, 'state' => $state, 'created' => 1, 'updated' => 1,
+    'uuid' => $uuid, 'event' => $parent, 'sponsor' => $pick, 'sponsorLevel' => $level, 'groupLabel' => $group, 'sortOrder' => $sort, 'state' => $state, 'created' => 1, 'updated' => 1, 'label' => 'x', 'weight' => 1,
 ])->execute();
 $ins('c1', PA, 'pk1', 'partner', null, 2);
 $ins('c2', PA, 'pk2', 'partner', null, 1);
@@ -95,6 +95,9 @@ check('parent, pick, section and group set', [PA, 'pk2', 'sponsor', 'Mécènes']
 check('created and updated are timestamps', true, (int)$row['created'] > 1600000000 && (int)$row['updated'] > 1600000000);
 $empty = $svc->add($c, PA, 'media', null, 'pk1');
 check('first row of an empty group gets sort 1', 1, (int)(new \yii\db\Query())->select('sortOrder')->from('child')->where(['uuid' => $empty])->scalar($db));
+
+$required = (new \yii\db\Query())->select(['label', 'weight'])->from('child')->where(['uuid' => $empty])->one($db);
+check('required columns without default get an empty value of their type', ['', 0], [$required['label'], (int)$required['weight']]);
 
 echo "\nsetState\n";
 check('returns the number of changed rows', 2, $svc->setState($c, PA, ['c1', 'c2'], 1));

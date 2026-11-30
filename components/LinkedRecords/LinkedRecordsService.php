@@ -81,7 +81,7 @@ class LinkedRecordsService
             $row[$c->subsection] = $this->emptyToNull($subsection);
         }
 
-        $this->db->createCommand()->insert($this->childTable, $row)->execute();
+        $this->db->createCommand()->insert($this->childTable, $row + $this->requiredDefaults())->execute();
 
         return $uuid;
     }
@@ -260,6 +260,27 @@ class LinkedRecordsService
         $value = $this->emptyToNull($value);
 
         return $value === null ? ['or', [$column => null], [$column => '']] : [$column => $value];
+    }
+
+    /**
+     * Empty values for NOT NULL columns without a default, so a row can be created
+     * before its form is filled in (strict-mode databases reject the bare insert).
+     * `+` is a union, so columns add() sets itself keep their values.
+     *
+     * @return array<string,string|int>
+     */
+    private function requiredDefaults(): array
+    {
+        $schema = $this->db->getTableSchema($this->childTable, true);
+        $defaults = [];
+        foreach ($schema?->columns ?? [] as $column) {
+            if ($column->allowNull || $column->defaultValue !== null || $column->autoIncrement) {
+                continue;
+            }
+            $defaults[$column->name] = in_array($column->phpType, ['integer', 'double', 'boolean'], true) ? 0 : '';
+        }
+
+        return $defaults;
     }
 
     /**
