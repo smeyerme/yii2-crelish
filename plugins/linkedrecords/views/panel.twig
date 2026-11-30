@@ -3,13 +3,16 @@
   /crelish/linked-records/panel after every change and swaps the root element.
   Inputs carry no name and buttons are type="button": the panel sits inside the
   parent's form and must never post or submit it.
+  Edit and create links keep their href (overlay mode) so a modified click still
+  opens a tab; a plain click opens the side panel (linkedrecords.js).
 #}
 <div class="crelish-linked-records" data-lr-root
      data-parent-ctype="{{ parentCtype }}"
      data-field="{{ fieldKey }}"
      data-parent="{{ parent }}"
      data-pick="{{ hasPick ? '1' : '0' }}"
-     data-urls="{{ urls|json_encode }}">
+     data-urls="{{ urls|json_encode }}"
+     data-close-label="{{ t('crelish', 'Schliessen') }}">
   <div class="lr-label form-label">{{ label }}</div>
 
   {% if parent is empty %}
@@ -64,7 +67,7 @@
                       <input type="checkbox" class="form-check-input" role="switch" data-lr-switch
                              aria-label="{{ t('crelish', 'Online') }}" title="{{ t('crelish', 'Online') }}"{% if row.online %} checked{% endif %}>
                     </span>
-                    <a class="lr-icon" href="{{ row.editUrl }}" target="_blank" rel="noopener"
+                    <a class="lr-icon" href="{{ row.editUrl }}" data-lr-action="edit"
                        title="{{ t('crelish', 'Bearbeiten') }}" aria-label="{{ t('crelish', 'Bearbeiten') }}">
                       <i class="fa-sharp fa-regular fa-pen" aria-hidden="true"></i>
                     </a>
@@ -109,6 +112,9 @@
           </div>
           <ul class="lr-picker-results"></ul>
           <p class="lr-picker-empty" hidden>{{ t('crelish', 'Keine Treffer') }}</p>
+          {% if createUrl %}
+            <a class="btn btn-sm btn-link lr-add lr-create" href="{{ createUrl }}" data-lr-action="create" data-lr-create>{{ createLabel }}</a>
+          {% endif %}
         </div>
       </template>
     {% endif %}

@@ -179,6 +179,9 @@ $(document).ready(function() {
 
 {{ void(this.endBody()) }}
 
+{% if app.request.get('overlay') == 1 %}
+{{ overlay_save_signal() | raw }}
+{% endif %}
 </body>
 </html>
 {{ void(this.endPage()) }}

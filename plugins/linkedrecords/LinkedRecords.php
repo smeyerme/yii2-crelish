@@ -23,6 +23,11 @@ use yii\helpers\Url;
  *    "config": {"ctype": "eventsponsor", "foreignKey": "event", "pick": "sponsor",
  *               "section": "sponsorLevel", "subsection": "groupLabel", "sort": "sortOrder",
  *               "collapseOver": 30, "addLabel": "+ Sponsor"}}
+ *
+ * Edit, "+" without pick and "Neuen … anlegen" (with pick) open the child's or
+ * the picked type's form in a side panel (overlay mode); `createLabel` sets the
+ * create link's text where "Neuen <labelSingular> anlegen" is wrong German
+ * ("+ Neues Hotel anlegen").
  */
 class LinkedRecords extends CrelishFormWidget
 {
@@ -64,6 +69,8 @@ class LinkedRecords extends CrelishFormWidget
     ?string $error = null,
   ): string {
     $addLabel = $field->config->addLabel ?? null;
+    $createLabel = $field->config->createLabel ?? null;
+    $createUrl = $config !== null && $error === null ? self::createUrl($config) : null;
 
     $sections = [];
     if ($parentUuid !== null && $config !== null && $service !== null && $error === null) {
@@ -80,6 +87,12 @@ class LinkedRecords extends CrelishFormWidget
       'hasPick' => $config?->pick !== null,
       'hasSubsection' => $config?->subsection !== null,
       'addLabel' => is_string($addLabel) && $addLabel !== '' ? $addLabel : Yii::t('crelish', '+ Eintrag'),
+      'createUrl' => $createUrl,
+      'createLabel' => match (true) {
+        $createUrl === null => null,
+        is_string($createLabel) && $createLabel !== '' => $createLabel,
+        default => '+ ' . self::createLabel($config),
+      },
       'urls' => [
         'panel' => Url::to(['/crelish/linked-records/panel']),
         'search' => Url::to(['/crelish/linked-records/search']),
@@ -122,6 +135,16 @@ class LinkedRecords extends CrelishFormWidget
    */
   public static function pickTable(LinkedRecordsConfig $config): string
   {
+    return self::table(self::pickCtype($config));
+  }
+
+  /**
+   * Element the `pick` field of the child links to (its relationSelect ctype).
+   *
+   * @throws InvalidConfigException
+   */
+  private static function pickCtype(LinkedRecordsConfig $config): string
+  {
     $pickField = null;
     foreach (self::definition($config->ctype)->fields ?? [] as $field) {
       if (($field->key ?? null) === $config->pick) {
@@ -135,12 +158,51 @@ class LinkedRecords extends CrelishFormWidget
       throw new InvalidConfigException("linkedRecords: the field '{$config->pick}' of '{$config->ctype}' needs config.ctype.");
     }
 
-    return self::table($pickCtype);
+    return $pickCtype;
   }
 
+  /**
+   * Child form in overlay mode, for the side panel.
+   */
   public static function editUrl(LinkedRecordsConfig $config, string $uuid): string
   {
-    return Url::to(['/crelish/content/update', 'ctype' => $config->ctype, 'uuid' => $uuid]);
+    return Url::to(['/crelish/content/update', 'ctype' => $config->ctype, 'uuid' => $uuid, 'overlay' => 1]);
+  }
+
+  /**
+   * Create form of the picked type in overlay mode; null without pick.
+   *
+   * @throws InvalidConfigException
+   */
+  public static function createUrl(LinkedRecordsConfig $config): ?string
+  {
+    if ($config->pick === null) {
+      return null;
+    }
+
+    return Url::to(['/crelish/content/create', 'ctype' => self::pickCtype($config), 'overlay' => 1]);
+  }
+
+  /**
+   * "Neuen <labelSingular of the picked element> anlegen" (its label as fallback); null without pick.
+   *
+   * @throws InvalidConfigException
+   */
+  public static function createLabel(LinkedRecordsConfig $config): ?string
+  {
+    if ($config->pick === null) {
+      return null;
+    }
+
+    $definition = self::definition(self::pickCtype($config));
+    foreach (['labelSingular', 'label'] as $key) {
+      $label = $definition->{$key} ?? null;
+      if (is_string($label) && trim($label) !== '') {
+        return Yii::t('crelish', 'Neuen {label} anlegen', ['label' => trim($label)]);
+      }
+    }
+
+    return Yii::t('crelish', 'Neuen Eintrag anlegen');
   }
 
   /**

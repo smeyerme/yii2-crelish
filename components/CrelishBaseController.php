@@ -307,6 +307,11 @@ class CrelishBaseController extends Controller
       $redirectUrl['overlay'] = 1;
     }
 
+    // Let the embedding window know (the page after the redirect posts the message)
+    if ($isOverlay) {
+      \giantbits\crelish\components\OverlaySaveSignal::remember((string)$this->ctype, (string)$this->model->uuid);
+    }
+
     Yii::$app->response->redirect(Url::to($redirectUrl))->send();
     Yii::$app->end();
   }
