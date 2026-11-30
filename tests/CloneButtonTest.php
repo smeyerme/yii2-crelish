@@ -21,6 +21,22 @@ namespace app\workspace\models {
             return 'edition';
         }
     }
+
+    final class Editionlink extends \yii\db\ActiveRecord
+    {
+        public static function tableName(): string
+        {
+            return 'editionlink';
+        }
+    }
+
+    final class Editionnote extends \yii\db\ActiveRecord
+    {
+        public static function tableName(): string
+        {
+            return 'editionnote';
+        }
+    }
 }
 
 namespace {
@@ -40,7 +56,10 @@ namespace {
         public static function hook(array $source, array $copy, array $input, DeepCloneResult $result): void
         {
             if (($input['year'] ?? '') === 'boom') {
-                throw new RuntimeException('hook failed');
+                throw new RuntimeException('hook failed <img src=x onerror=alert(1)>');
+            }
+            if (($input['year'] ?? '') === 'dbboom') {
+                throw new \yii\db\Exception('SQLSTATE[23000]: secret table detail');
             }
             $result->messages[] = 'Hook lief mit ' . ($input['year'] ?? '-');
         }
@@ -122,12 +141,16 @@ namespace {
         'fields' => [['key' => 'name', 'label' => 'Name', 'type' => 'textInput'], ['key' => 'year', 'label' => 'Jahr', 'type' => 'textInput']],
         'clone' => [
             'deep' => true,
-            'children' => [],
+            'children' => [['ctype' => 'editionlink', 'foreignKey' => 'edition'], ['ctype' => 'editionnote', 'foreignKey' => 'edition']],
+            'junctions' => [['table' => 'edition_person', 'foreignKey' => 'edition', 'label' => 'Ansprechpersonen']],
             'inputs' => [['key' => 'year', 'label' => 'Jahr der Kopie', 'type' => 'date']],
             'defaults' => 'CloneButtonHooks::defaults',
             'hook' => 'CloneButtonHooks::hook',
         ],
     ]));
+    file_put_contents("$root/workspace/elements/editionlink.json", json_encode(['key' => 'editionlink', 'storage' => 'db', 'label' => 'Sponsoren', 'labelSingular' => 'Sponsor', 'fields' => []]));
+    // No labels: the element key is the last resort
+    file_put_contents("$root/workspace/elements/editionnote.json", json_encode(['key' => 'editionnote', 'storage' => 'db', 'fields' => []]));
     file_put_contents("$root/workspace/elements/plain.json", json_encode(['key' => 'plain', 'storage' => 'db', 'fields' => [['key' => 'name', 'label' => 'Name', 'type' => 'textInput']]]));
 
     function cloneApp(mixed $role = 9, string $method = 'GET'): \yii\web\Application
@@ -154,6 +177,14 @@ namespace {
         $db = $app->db;
         $db->createCommand('CREATE TABLE edition (uuid varchar(36) PRIMARY KEY, name varchar(100), year integer, state integer, created integer, updated integer)')->execute();
         $db->createCommand('CREATE TABLE plain (uuid varchar(36) PRIMARY KEY, name varchar(100), state integer)')->execute();
+        $db->createCommand('CREATE TABLE editionlink (uuid varchar(36) PRIMARY KEY, edition varchar(36), state integer)')->execute();
+        $db->createCommand('CREATE TABLE editionnote (uuid varchar(36) PRIMARY KEY, edition varchar(36), state integer)')->execute();
+        $db->createCommand('CREATE TABLE edition_person (id integer primary key autoincrement, edition varchar(36), person varchar(36))')->execute();
+        foreach (['L1', 'L2'] as $link) {
+            $db->createCommand()->insert('editionlink', ['uuid' => $link, 'edition' => 'E1', 'state' => 2])->execute();
+        }
+        $db->createCommand()->insert('editionnote', ['uuid' => 'N1', 'edition' => 'E1', 'state' => 2])->execute();
+        $db->createCommand()->insert('edition_person', ['edition' => 'E1', 'person' => 'P1'])->execute();
         $db->createCommand()->insert('edition', ['uuid' => 'E1', 'name' => 'IHF 2026', 'year' => 2026, 'state' => 2, 'created' => 1, 'updated' => 1])->execute();
         $db->createCommand()->insert('plain', ['uuid' => 'P1', 'name' => 'Plain', 'state' => 2])->execute();
 
@@ -202,7 +233,8 @@ namespace {
     check('form: input label', true, str_contains($html, 'Jahr der Kopie'));
     check('form: date input', true, str_contains($html, 'type="date"') && str_contains($html, 'name="input[year]"'));
     check('form: default from provider', true, str_contains($html, 'value="2027"'));
-    check('form: submit label', true, str_contains($html, 'Kopie erstellen (offline)'));
+    check('form: submit label names the draft', true, str_contains($html, 'Kopie erstellen (Entwurf)'));
+    check('form: no "offline" wording', false, str_contains($html, '(offline)'));
     check('form: csrf token', true, str_contains($html, Yii::$app->request->csrfParam));
     check('form: posts to run', true, str_contains($html, '/crelish/clone/run'));
     check('unknown record: 404', NotFoundHttpException::class, ($r = cloneRun('form', ['ctype' => 'edition', 'uuid' => 'nope'])) instanceof \Throwable ? get_class($r) : $r);
@@ -219,7 +251,7 @@ namespace {
     check('success: copy is offline', 1, (int)($new['state'] ?? -1));
     check('success: redirect to update of the copy', true, $new && str_contains($location, '/crelish/content/update') && str_contains($location, 'ctype=edition') && str_contains($location, 'uuid=' . $new['uuid']));
     $flashes = Yii::$app->session->getAllFlashes();
-    check('success: flash text', 'Kopie erstellt (offline): 1 edition', is_array($flashes['success'] ?? null) ? ($flashes['success'][0] ?? null) : ($flashes['success'] ?? null));
+    check('success: flash names the copied records by their labels', 'Kopie erstellt (Entwurf): Sponsoren 2, editionnote 1, Ansprechpersonen 1', is_array($flashes['success'] ?? null) ? ($flashes['success'][0] ?? null) : ($flashes['success'] ?? null));
     check('success: hook message as own flash line', true, in_array('Hook lief mit 2027', (array)($flashes['success'] ?? []), true));
 
     cloneApp(9, 'POST');
@@ -227,8 +259,18 @@ namespace {
     $location = $response instanceof \yii\web\Response ? (string)$response->headers->get('Location') : '';
     check('failure: back to the form', true, str_contains($location, '/crelish/clone/form') && str_contains($location, 'uuid=E1'));
     $flashes = Yii::$app->session->getAllFlashes();
-    check('failure: error flash with the message', true, in_array('hook failed', (array)($flashes['error'] ?? []), true));
+    check('failure: error flash with the message, escaped', ['hook failed &lt;img src=x onerror=alert(1)&gt;'], (array)($flashes['error'] ?? []));
     check('failure: nothing written', 1, $editions());
+
+    cloneApp(9, 'POST');
+    cloneRun('run', $q, ['input' => ['year' => 'dbboom']]);
+    $flashes = Yii::$app->session->getAllFlashes();
+    check('database failure: a plain message, no SQL', ['Die Kopie konnte nicht erstellt werden (Datenbankfehler).'], (array)($flashes['error'] ?? []));
+
+    echo "\nFlash display\n";
+    check('a single flash fades as before', 2500, \giantbits\crelish\widgets\FlashMessages::delayFor(['success' => 'Gespeichert']));
+    check('a flash given as a list (the clone result) stays until closed', 0, \giantbits\crelish\widgets\FlashMessages::delayFor(['success' => ['Kopie erstellt', 'Hinweis']]));
+    check('no flashes', 2500, \giantbits\crelish\widgets\FlashMessages::delayFor([]));
 
     cloneApp(9, 'POST');
     check('run on unknown record: 404', NotFoundHttpException::class, ($r = cloneRun('run', ['ctype' => 'edition', 'uuid' => 'nope'], ['input' => []])) instanceof \Throwable ? get_class($r) : $r);

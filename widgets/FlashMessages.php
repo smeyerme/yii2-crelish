@@ -37,6 +37,25 @@ class FlashMessages extends Widget
   }
 
   /**
+   * Milliseconds until the alerts fade; 0 keeps them until closed.
+   *
+   * A flash set as a list (several lines, e.g. the result of a deep clone)
+   * carries more than can be read in a moment: it stays.
+   *
+   * @param array<string,mixed> $flashes
+   */
+  public static function delayFor(array $flashes): int
+  {
+    foreach ($flashes as $message) {
+      if (is_array($message)) {
+        return 0;
+      }
+    }
+
+    return 2500;
+  }
+
+  /**
   * [run description]
   * @return [type] [description]
   */
@@ -51,8 +70,7 @@ class FlashMessages extends Widget
     echo AlertBlock::widget([
       'useSessionFlash' => true,
       'type' => AlertBlock::TYPE_ALERT,
-      'delay' => 2500,
-      'useSessionFlash' => true
+      'delay' => self::delayFor($this->messages),
     ]);
 
     foreach ($this->messages as $key => $message) {

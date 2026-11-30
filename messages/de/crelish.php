@@ -197,8 +197,9 @@ return [
   'Titel suchen' => 'Titel suchen',
   'Keine Treffer' => 'Keine Treffer',
   'Dieser Eintrag ist schon verknüpft.' => 'Dieser Eintrag ist schon verknüpft.',
-  'Kopie erstellen (offline)' => 'Kopie erstellen (offline)',
+  'Kopie erstellen (Entwurf)' => 'Kopie erstellen (Entwurf)',
   'Kopie von' => 'Kopie von',
-  'Abbrechen' => 'Abbrechen',
-  'Kopie erstellt (offline): {counts}' => 'Kopie erstellt (offline): {counts}',
+  'Kopie erstellt (Entwurf).' => 'Kopie erstellt (Entwurf).',
+  'Kopie erstellt (Entwurf): {counts}' => 'Kopie erstellt (Entwurf): {counts}',
+  'Die Kopie konnte nicht erstellt werden (Datenbankfehler).' => 'Die Kopie konnte nicht erstellt werden (Datenbankfehler).',
 ];

@@ -12,6 +12,7 @@ use Yii;
 use yii\db\Query;
 use yii\filters\AccessControl;
 use yii\filters\VerbFilter;
+use yii\helpers\Html;
 use yii\web\NotFoundHttpException;
 
 /**
@@ -55,7 +56,7 @@ class CloneController extends CrelishBaseController
       ];
     }
 
-    $this->view->title = Yii::t('crelish', 'Kopie erstellen (offline)');
+    $this->view->title = Yii::t('crelish', 'Kopie erstellen (Entwurf)');
 
     return $this->render('form.twig', [
       'ctype' => $ctype,
@@ -86,23 +87,68 @@ class CloneController extends CrelishBaseController
     try {
       $result = $this->deepClone()->run($ctype, $config, $uuid, $input);
     } catch (\Throwable $e) {
-      Yii::$app->session->setFlash('error', $e->getMessage());
+      if ($e instanceof \yii\db\Exception) {
+        // SQL and table details are for the log, not for the editor
+        Yii::error('Deep clone of ' . $ctype . ' ' . $uuid . ' failed: ' . $e->getMessage(), __METHOD__);
+        $message = Yii::t('crelish', 'Die Kopie konnte nicht erstellt werden (Datenbankfehler).');
+      } else {
+        $message = Html::encode($e->getMessage());
+      }
+      // The alert body is HTML
+      Yii::$app->session->setFlash('error', $message);
 
       return $this->redirect(['/' . $this->module->id . '/clone/form', 'ctype' => $ctype, 'uuid' => $uuid]);
     }
 
-    // The copied record itself first, then what was copied with it
-    $counts = ['1 ' . $ctype];
+    // What was copied along with the record, named as the editors know it
+    $labels = $this->copiedLabels($config);
+    $counts = [];
     foreach ($result->counts as $name => $count) {
-      $counts[] = $count . ' ' . $name;
+      $counts[] = ($labels[$name] ?? $name) . ' ' . $count;
     }
-    $messages = [Yii::t('crelish', 'Kopie erstellt (offline): {counts}', ['counts' => implode(', ', $counts)])];
+    // A list: FlashMessages keeps it until it is closed
+    $messages = [$counts === []
+      ? Yii::t('crelish', 'Kopie erstellt (Entwurf).')
+      : Yii::t('crelish', 'Kopie erstellt (Entwurf): {counts}', ['counts' => implode(', ', $counts)])];
     foreach ($result->messages as $message) {
       $messages[] = $message;
     }
     Yii::$app->session->setFlash('success', $messages);
 
     return $this->redirect(['/' . $this->module->id . '/content/update', 'ctype' => $ctype, 'uuid' => $result->newUuid]);
+  }
+
+  /**
+   * Labels of what a clone copies: a child's `label` in the clone block, else the
+   * label of its element definition; a junction's `label` in the clone block.
+   * Anything without one keeps its name.
+   *
+   * @return array<string,string> ctype or junction table => label
+   */
+  private function copiedLabels(object $config): array
+  {
+    $labels = [];
+    foreach ($config->children ?? [] as $child) {
+      $ctype = (string)($child->ctype ?? '');
+      if ($ctype === '') {
+        continue;
+      }
+      $label = $child->label ?? null;
+      if (empty($label) && preg_match('/^[A-Za-z0-9_]+$/', $ctype)) {
+        $definition = CrelishDynamicModel::loadElementDefinition($ctype);
+        $label = $definition->label ?? $definition->labelSingular ?? null;
+      }
+      if (!empty($label)) {
+        $labels[$ctype] = (string)$label;
+      }
+    }
+    foreach ($config->junctions ?? [] as $junction) {
+      if (!empty($junction->table) && !empty($junction->label)) {
+        $labels[(string)$junction->table] = (string)$junction->label;
+      }
+    }
+
+    return $labels;
   }
 
   protected function deepClone(): DeepClone

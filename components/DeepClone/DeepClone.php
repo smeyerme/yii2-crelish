@@ -10,13 +10,16 @@ use yii\db\TableSchema;
 /**
  * Copies a record together with the records that point at it.
  *
- * Configured per element by its `clone` block. Everything copied starts
- * offline (state 1) with a new uuid. Plain queries against the given
+ * Configured per element by its `clone` block. Everything copied starts as a
+ * draft (state 1: not public) with a new uuid. Plain queries against the given
  * connection; table names come from the injected callable.
  */
 class DeepClone
 {
-    private const STATE_OFFLINE = 1;
+    private const STATE_DRAFT = 1;
+
+    /** @var array<string,?TableSchema> schemas read in the current run, by table */
+    private array $schemas = [];
 
     /** @var callable(string):string */
     private $tableFor;
@@ -47,6 +50,8 @@ class DeepClone
             throw new \InvalidArgumentException("Record '$sourceUuid' not found in '$table'.");
         }
 
+        // Read fresh once per clone, not once per copied row
+        $this->schemas = [];
         $result = new DeepCloneResult();
         $transaction = $this->db->beginTransaction();
         try {
@@ -105,18 +110,18 @@ class DeepClone
     }
 
     /**
-     * Inserts an offline copy of a row with a new uuid and returns the copy.
+     * Inserts a draft copy of a row with a new uuid and returns the copy.
      *
      * @param array<string,mixed> $overrides
      * @return array<string,mixed>
      */
     private function copyRow(string $table, array $row, array $overrides): array
     {
-        $columns = $this->db->getTableSchema($table, true)?->columnNames ?? array_keys($row);
+        $columns = $this->schema($table)?->columnNames ?? array_keys($row);
         $now = time();
         $copy = array_merge($row, $overrides, ['uuid' => $this->uuid()]);
         if (in_array('state', $columns, true)) {
-            $copy['state'] = self::STATE_OFFLINE;
+            $copy['state'] = self::STATE_DRAFT;
         }
         foreach (['created', 'updated'] as $column) {
             if (in_array($column, $columns, true)) {
@@ -130,7 +135,7 @@ class DeepClone
 
     private function copyJunction(string $table, string $foreignKey, string $sourceUuid, string $newUuid): int
     {
-        $schema = $this->db->getTableSchema($table, true);
+        $schema = $this->schema($table);
         if (!$schema instanceof TableSchema) {
             throw new InvalidConfigException("Clone junction table '$table' does not exist.");
         }
@@ -156,7 +161,7 @@ class DeepClone
 
     private function copyTranslations(string $oldUuid, string $newUuid): void
     {
-        if ($this->db->getTableSchema('translation', true) !== null) {
+        if ($this->schema('translation') !== null) {
             $rows = (new Query())->from('translation')->where(['source_model_uuid' => $oldUuid])->all($this->db);
             foreach ($rows as $row) {
                 $row['uuid'] = $this->uuid();
@@ -164,7 +169,7 @@ class DeepClone
                 $this->insert('translation', $row);
             }
         }
-        if ($this->db->getTableSchema('translation_meta', true) !== null) {
+        if ($this->schema('translation_meta') !== null) {
             $rows = (new Query())->from('translation_meta')->where(['source_model_uuid' => $oldUuid])->all($this->db);
             foreach ($rows as $row) {
                 unset($row['id']);
@@ -172,6 +177,15 @@ class DeepClone
                 $this->insert('translation_meta', $row);
             }
         }
+    }
+
+    private function schema(string $table): ?TableSchema
+    {
+        if (!array_key_exists($table, $this->schemas)) {
+            $this->schemas[$table] = $this->db->getTableSchema($table, true);
+        }
+
+        return $this->schemas[$table];
     }
 
     /**

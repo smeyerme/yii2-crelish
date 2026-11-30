@@ -5,7 +5,7 @@
         <input type="hidden" name="{{ csrfParam }}" value="{{ csrfToken }}">
 
         <div class="card">
-          <div class="card-header">{{ t('crelish', 'Kopie erstellen (offline)') }}</div>
+          <div class="card-header">{{ t('crelish', 'Kopie erstellen (Entwurf)') }}</div>
           <div class="card-body">
             <p class="mb-3">{{ t('crelish', 'Kopie von') }}: <strong>{{ title }}</strong></p>
 
@@ -17,7 +17,7 @@
               </div>
             {% endfor %}
 
-            <button type="submit" class="btn btn-primary">{{ t('crelish', 'Kopie erstellen (offline)') }}</button>
+            <button type="submit" class="btn btn-primary">{{ t('crelish', 'Kopie erstellen (Entwurf)') }}</button>
             <a href="{{ backUrl }}" class="btn btn-link">{{ t('crelish', 'Abbrechen') }}</a>
           </div>
         </div>

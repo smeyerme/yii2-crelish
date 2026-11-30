@@ -64,6 +64,19 @@ class EncodingSqliteSchema extends \yii\db\sqlite\Schema
     }
 }
 
+/** Counts table schema loads (a refresh reloads) */
+class CountingSqliteSchema extends \yii\db\sqlite\Schema
+{
+    public static array $loads = [];
+
+    protected function loadTableSchema($name)
+    {
+        self::$loads[$name] = (self::$loads[$name] ?? 0) + 1;
+
+        return parent::loadTableSchema($name);
+    }
+}
+
 shortLinkApp();
 $db = Yii::$app->db;
 
@@ -168,5 +181,26 @@ $raw = fn(string $sql, array $p) => $jdb->createCommand($sql, $p)->queryScalar()
 check('parent json untouched', $doubleEncoded, $raw('SELECT event_days FROM edition WHERE uuid = :u', [':u' => $jr->newUuid]));
 check('child json untouched', $doubleEncoded, $raw('SELECT meta FROM sponsorlink WHERE edition = :u', [':u' => $jr->newUuid]));
 check('junction json untouched', $doubleEncoded, $raw('SELECT extra FROM edition_person WHERE edition = :u', [':u' => $jr->newUuid]));
+
+echo "\neach table schema read once per clone\n";
+$cdb = new \yii\db\Connection(['dsn' => 'sqlite::memory:', 'schemaMap' => ['sqlite' => CountingSqliteSchema::class]]);
+$cdb->createCommand('CREATE TABLE edition (uuid varchar(36) PRIMARY KEY, name varchar(100), state integer, created integer, updated integer)')->execute();
+$cdb->createCommand('CREATE TABLE sponsorlink (uuid varchar(36) PRIMARY KEY, edition varchar(36), label varchar(100), state integer, created integer, updated integer)')->execute();
+$cdb->createCommand('CREATE TABLE edition_person (id integer primary key autoincrement, edition varchar(36), person varchar(36))')->execute();
+$cdb->createCommand('CREATE TABLE translation (uuid varchar(36), source_model varchar(100), source_model_uuid varchar(36), source_model_attribute varchar(100), language varchar(10), translation text)')->execute();
+$cdb->createCommand('CREATE TABLE translation_meta (id integer primary key autoincrement, source_model varchar(100), source_model_uuid varchar(36), source_model_attribute varchar(100), language varchar(10), source_language varchar(10), source_hash varchar(64), output_hash varchar(64), model varchar(100), created integer)')->execute();
+$cdb->createCommand()->insert('edition', ['uuid' => 'C1', 'name' => 'Main', 'state' => 2])->execute();
+for ($i = 0; $i < 20; $i++) {
+    $cdb->createCommand()->insert('sponsorlink', ['uuid' => "CL$i", 'edition' => 'C1', 'state' => 2])->execute();
+}
+$cdb->createCommand()->insert('edition_person', ['edition' => 'C1', 'person' => 'P1'])->execute();
+CountingSqliteSchema::$loads = [];
+$cr = (new DeepClone($cdb, $tableFor))->run('edition', $config(['deep' => true, 'children' => $full['children'], 'junctions' => $full['junctions']]), 'C1');
+check('20 rows copied', 20, $cr->counts['sponsorlink']);
+ksort(CountingSqliteSchema::$loads);
+check('one schema load per table', ['edition' => 1, 'edition_person' => 1, 'sponsorlink' => 1, 'translation' => 1, 'translation_meta' => 1], CountingSqliteSchema::$loads);
+CountingSqliteSchema::$loads = [];
+(new DeepClone($cdb, $tableFor))->run('edition', $config(['deep' => true, 'children' => $full['children']]), 'C1');
+check('a second clone reads the schemas fresh', 1, CountingSqliteSchema::$loads['sponsorlink'] ?? 0);
 
 shortLinkDone();
