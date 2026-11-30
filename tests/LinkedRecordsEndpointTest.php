@@ -131,7 +131,7 @@ namespace {
             ['key' => 'sortOrder', 'label' => 'Sortierung', 'type' => 'textInput'],
         ]],
         'fixturenote' => ['key' => 'fixturenote', 'storage' => 'db', 'fields' => [['key' => 'name', 'label' => 'Name', 'type' => 'textInput']]],
-        'fixturepicked' => ['key' => 'fixturepicked', 'storage' => 'db', 'fields' => [['key' => 'systitle', 'label' => 'Titel', 'type' => 'textInput']]],
+        'fixturepicked' => ['key' => 'fixturepicked', 'label' => 'Sponsoren', 'labelSingular' => 'Sponsor', 'storage' => 'db', 'fields' => [['key' => 'systitle', 'label' => 'Titel', 'type' => 'textInput']]],
     ];
     foreach ($elements as $ctype => $definition) {
         file_put_contents("$root/workspace/elements/$ctype.json", json_encode($definition));
@@ -286,7 +286,7 @@ namespace {
     $row = $uuid ? lrChild($uuid) : null;
     check('returns the new uuid', true, is_string($uuid) && $row !== null);
     check('row points at the parent, in the section and group, last, online', [PARENT_A, 'pk4', 'partner', 'Mécènes', 4, 2], $row ? [$row['event'], $row['sponsor'], $row['level'], $row['groupLabel'], (int)$row['sortOrder'], (int)$row['state']] : null);
-    check('returns the edit url', '/crelish/content/update?ctype=fixturechild&uuid=' . $uuid, is_array($added) ? ($added['editUrl'] ?? null) : null);
+    check('returns the edit url (overlay mode, for the side panel)', '/crelish/content/update?ctype=fixturechild&uuid=' . $uuid . '&overlay=1', is_array($added) ? ($added['editUrl'] ?? null) : null);
     $note = lrRun('add', ['field' => 'notes'] + $ctx + ['section' => '']);
     check('without pick a bare child is created, offline', [PARENT_A, 1], is_array($note) ? array_map(fn($v) => is_numeric($v) ? (int)$v : $v, array_values((new Query())->select(['event', 'state'])->from('fixturenote')->where(['uuid' => $note['uuid']])->one(Yii::$app->db))) : $note);
 
@@ -356,13 +356,43 @@ namespace {
     check('section over collapseOver starts collapsed', 1, preg_match('/class="lr-section[^"]*is-collapsed[^"]*"[^>]*data-section="partner"/', $html));
     check('empty section is not collapsed', 0, preg_match('/class="lr-section[^"]*is-collapsed[^"]*"[^>]*data-section="premium"/', $html));
     check('offline row is marked', 1, preg_match('/class="lr-row[^"]*is-offline[^"]*"[^>]*data-uuid="c2"/', $html));
-    check('edit link to the child form in a new tab', true, str_contains($html, 'href="/crelish/content/update?ctype=fixturechild&amp;uuid=c1"') && str_contains($html, 'target="_blank"'));
+    check('edit link to the child form in overlay mode', true, str_contains($html, 'href="/crelish/content/update?ctype=fixturechild&amp;uuid=c1&amp;overlay=1"'));
+    check('edit links open in the side panel, not a new tab', false, str_contains($html, 'target="_blank"'));
+    check('edit links are marked for the side panel', 3, substr_count($html, 'data-lr-action="edit"'));
+    check('create link for the picked type in overlay mode', 1, preg_match('/<a [^>]*data-lr-create[^>]*href="\/crelish\/content\/create\?ctype=fixturepicked&amp;overlay=1"|<a [^>]*href="\/crelish\/content\/create\?ctype=fixturepicked&amp;overlay=1"[^>]*data-lr-create/', $html));
+    check('create link label from the picked element', true, str_contains($html, 'Neuen Sponsor anlegen'));
+    check('one create link (in the picker)', 1, substr_count($html, 'data-lr-create'));
     check('no browser dialogs', false, str_contains($html, 'confirm(') || str_contains($html, 'alert('));
     check('no form inputs that the parent form would post', 0, preg_match('/<(input|select|textarea)[^>]*\sname=/', $html));
     check('buttons never submit the parent form', 0, preg_match('/<button(?![^>]*type="button")/', $html));
     lrApp(9);
     $notes = lrRun('panel', ['field' => 'notes'] + $ctx);
     check('without pick and section: default add label', true, is_string($notes) && str_contains($notes, '+ Eintrag') && !str_contains($notes, '+ Gruppe'));
+    check('without pick: no create link', false, is_string($notes) && str_contains($notes, 'data-lr-create'));
+
+    echo "\ncreate url and label\n";
+    lrApp(9);
+    $sponsorsConfig = lrResolve('fixture', 'sponsors');
+    $notesConfig = lrResolve('fixture', 'notes');
+    check('createUrl: create form of the picked type in overlay mode', '/crelish/content/create?ctype=fixturepicked&overlay=1', LinkedRecords::createUrl($sponsorsConfig));
+    check('createUrl: null without pick', null, LinkedRecords::createUrl($notesConfig));
+    check('createLabel: from labelSingular', 'Neuen Sponsor anlegen', LinkedRecords::createLabel($sponsorsConfig));
+    check('createLabel: null without pick', null, LinkedRecords::createLabel($notesConfig));
+    $pickedJson = "$root/workspace/elements/fixturepicked.json";
+    $withLabel = $elements['fixturepicked'];
+    unset($withLabel['labelSingular']);
+    $withLabel['label'] = 'Firma';
+    file_put_contents($pickedJson, json_encode($withLabel));
+    check('createLabel: falls back to the label', 'Neuen Firma anlegen', LinkedRecords::createLabel($sponsorsConfig));
+    unset($withLabel['label']);
+    file_put_contents($pickedJson, json_encode($withLabel));
+    check('createLabel: without any label a generic one', 'Neuen Eintrag anlegen', LinkedRecords::createLabel($sponsorsConfig));
+    file_put_contents($pickedJson, json_encode($elements['fixturepicked']));
+    // German gender cannot be derived from the label ("Neues Hotel"): the field may set the wording
+    $labelled = json_decode(json_encode($sponsorsField));
+    $labelled->config->createLabel = '+ Neues Hotel anlegen';
+    $labelledHtml = LinkedRecords::widget(['model' => (object)['uuid' => PARENT_A, 'ctype' => 'fixture'], 'formKey' => 'sponsors', 'data' => null, 'field' => $labelled]);
+    check('config.createLabel overrides the create link text', true, str_contains($labelledHtml, '+ Neues Hotel anlegen') && !str_contains($labelledHtml, 'Neuen Sponsor anlegen'));
 
     echo "\nWidget\n";
     lrApp(9);

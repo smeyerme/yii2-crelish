@@ -9,6 +9,12 @@
  *
  * The panel sits inside the parent's form: Enter in its inputs must never
  * submit that form, and its inputs carry no name.
+ *
+ * Edit, "+" without pick and "Neuen … anlegen" open the record's own CMS form
+ * in a side panel (drawer, one per page, iframe in overlay mode). A successful
+ * save there posts {source: 'crelish', type: 'saved', ctype, uuid} to this
+ * window (OverlaySaveSignal); the drawer then closes, a newly created picked
+ * record is linked where the editor started, and the list is fetched again.
  */
 (function () {
   'use strict';
@@ -165,29 +171,28 @@
   }
 
   /**
-   * Without pick: create the child and open its form. The tab is opened
-   * synchronously, inside the click, so popup blockers let it through.
+   * Without pick: create the child (offline, listed right away) and open its
+   * form in the side panel. Closing the panel without saving keeps it as created.
    */
-  function addBare(root, where) {
-    stale = true;
-    var tab = window.open('', '_blank');
+  function addBare(root, where, trigger) {
+    var key = rootKey(root);
     change(root, 'add', where).then(function (data) {
-      if (tab) {
-        // Absolute: the blank tab has no page to resolve a relative URL against
-        tab.location.href = new URL(data.editUrl, window.location.href).href;
+      var fresh = findRoot(key);
+      if (fresh) {
+        openDrawer(fresh, data.editUrl, {
+          mode: 'edit',
+          title: linkText(trigger),
+          focus: { uuid: data.uuid, where: where }
+        });
       }
-    }).catch(function () {
-      if (tab) {
-        tab.close();
-      }
-    });
+    }).catch(ignore);
   }
 
   function add(root, anchor, where) {
     if (root.getAttribute('data-pick') === '1') {
       openPicker(root, anchor, where);
     } else {
-      addBare(root, where);
+      addBare(root, where, anchor);
     }
   }
 
@@ -302,6 +307,27 @@
     'picker-close': function (root) {
       closePicker(root);
     },
+    edit: function (root, link) {
+      var row = link.closest('.lr-row');
+      openDrawer(root, link.getAttribute('href'), {
+        mode: 'edit',
+        title: row ? row.querySelector('.lr-title').textContent.trim() : '',
+        focus: { uuid: row ? row.getAttribute('data-uuid') : null, where: target(link) }
+      });
+    },
+    create: function (root, link) {
+      var picker = link.closest('.lr-picker');
+      var where = {
+        section: picker ? picker.getAttribute('data-section') : '',
+        subsection: picker ? picker.getAttribute('data-subsection') : ''
+      };
+      openDrawer(root, link.getAttribute('href'), {
+        mode: 'create',
+        where: where,
+        title: linkText(link),
+        focus: { uuid: null, where: where }
+      });
+    },
     remove: function (root, button) {
       button.closest('.lr-row').classList.add('is-confirming');
     },
@@ -313,10 +339,19 @@
     }
   };
 
+  /** Ctrl/Cmd/Shift/Alt-click on a link: let the browser open it in a tab or window */
+  function opensElsewhere(event, el) {
+    return el.tagName === 'A' && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0);
+  }
+
   document.addEventListener('click', function (event) {
     var button = event.target.closest ? event.target.closest('[data-lr-action]') : null;
     var root = rootOf(button);
     if (!root || root.classList.contains('is-busy')) {
+      return;
+    }
+    if (opensElsewhere(event, button)) {
+      stale = true;
       return;
     }
     var handler = actions[button.getAttribute('data-lr-action')];
@@ -484,17 +519,19 @@
     });
   });
 
-  // Back from a child form (new tab) ---------------------------------------------
+  // Back from a child form in another tab -----------------------------------------
 
   /**
-   * Set when an entry was created or a child form opened in another tab: when the
-   * editor comes back, the panels are fetched again so names entered there show.
+   * Set when a child form was opened in another tab (modified or middle click on
+   * an edit/create link): when the editor comes back, the panels are fetched
+   * again so names entered there show. The side panel does not set it; it
+   * refreshes on its own save signal.
    */
   var stale = false;
 
-  document.addEventListener('click', function (event) {
-    var link = event.target.closest ? event.target.closest('a[target="_blank"]') : null;
-    if (rootOf(link)) {
+  document.addEventListener('auxclick', function (event) {
+    var link = event.target.closest ? event.target.closest('a[data-lr-action]') : null;
+    if (event.button === 1 && rootOf(link)) {
       stale = true;
     }
   });
@@ -506,7 +543,7 @@
     var skipped = false;
     Array.prototype.forEach.call(document.querySelectorAll(ROOT), function (root) {
       // Leave a panel alone while the editor is working in it; it is refreshed next time
-      if (root.classList.contains('is-busy') || root.querySelector('.lr-picker, .is-confirming, .lr-group-form:not([hidden])')) {
+      if (root.classList.contains('is-busy') || isDrawerOpen() || root.querySelector('.lr-picker, .is-confirming, .lr-group-form:not([hidden])')) {
         skipped = true;
       } else {
         refresh(root).catch(ignore);
@@ -528,6 +565,213 @@
     // Dropped outside a list: put the row back where it was
     if (!current.dropped && current.moved) {
       refresh(current.root).catch(ignore);
+    }
+  });
+
+  // Side panel (drawer) ----------------------------------------------------------
+
+  /**
+   * One drawer per page, appended to <body> (outside the parent's form) on first
+   * use. `session` describes the open drawer: which panel it belongs to (by its
+   * attributes, the element itself is replaced by every refresh), the flow
+   * ('edit' also covers "+" without pick; 'create' links the saved record), the
+   * ctype whose save is expected and where focus goes back afterwards.
+   */
+  var drawer = null;
+  var session = null;
+
+  function rootKey(root) {
+    return {
+      parentCtype: root.getAttribute('data-parent-ctype'),
+      field: root.getAttribute('data-field'),
+      parent: root.getAttribute('data-parent')
+    };
+  }
+
+  function findRoot(key) {
+    var roots = document.querySelectorAll(ROOT);
+    for (var i = 0; i < roots.length; i++) {
+      if (roots[i].getAttribute('data-parent-ctype') === key.parentCtype
+        && roots[i].getAttribute('data-field') === key.field
+        && roots[i].getAttribute('data-parent') === key.parent) {
+        return roots[i];
+      }
+    }
+    return null;
+  }
+
+  function isDrawerOpen() {
+    return session !== null;
+  }
+
+  function buildDrawer(closeLabel) {
+    var el = document.createElement('div');
+    el.className = 'lr-drawer';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML =
+      '<div class="lr-drawer-backdrop" data-lr-drawer-close></div>' +
+      '<div class="lr-drawer-panel" role="dialog" aria-modal="true">' +
+      '<div class="lr-drawer-bar">' +
+      '<span class="lr-drawer-title"></span>' +
+      '<button type="button" class="btn btn-sm btn-outline-secondary lr-drawer-close" data-lr-drawer-close></button>' +
+      '</div>' +
+      '<iframe class="lr-drawer-frame"></iframe>' +
+      '</div>';
+    el.querySelector('.lr-drawer-close').textContent = closeLabel || 'Schliessen';
+
+    el.addEventListener('click', function (event) {
+      if (event.target.closest('[data-lr-drawer-close]')) {
+        closeDrawer();
+      }
+    });
+
+    // Escape inside the form closes too (same origin); widgets that use Escape themselves prevent it
+    el.querySelector('iframe').addEventListener('load', function () {
+      try {
+        this.contentDocument.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape' && !event.defaultPrevented && isDrawerOpen()) {
+            closeDrawer();
+          }
+        });
+      } catch (e) {
+        // A page of another origin: nothing to listen to
+      }
+    });
+
+    document.body.appendChild(el);
+    return el;
+  }
+
+  /**
+   * @param {Element} root   the panel the drawer works for
+   * @param {string} url     edit or create form, overlay mode
+   * @param {{mode: string, title: string, where?: object, focus: object}} options
+   */
+  function openDrawer(root, url, options) {
+    if (!drawer) {
+      drawer = buildDrawer(root.getAttribute('data-close-label'));
+    }
+    var absolute = new URL(url, window.location.href);
+    session = {
+      key: rootKey(root),
+      mode: options.mode,
+      where: options.where || null,
+      ctype: absolute.searchParams.get('ctype'),
+      focus: options.focus,
+      // Only a control of the panel; after "+" without pick the click target is already replaced
+      trigger: rootOf(document.activeElement) ? document.activeElement : null
+    };
+
+    var title = options.title || '';
+    drawer.querySelector('.lr-drawer-title').textContent = title;
+    drawer.querySelector('.lr-drawer-panel').setAttribute('aria-label', title);
+    var frame = drawer.querySelector('iframe');
+    frame.setAttribute('title', title);
+    frame.src = absolute.href;
+
+    drawer.setAttribute('aria-hidden', 'false');
+    drawer.classList.add('is-open');
+    document.documentElement.classList.add('lr-drawer-open');
+    drawer.querySelector('.lr-drawer-close').focus();
+  }
+
+  /** Close and empty the drawer; focus goes back to where the editor was. */
+  function closeDrawer() {
+    if (!drawer || !session) {
+      return;
+    }
+    var closed = session;
+    session = null;
+    drawer.classList.remove('is-open');
+    drawer.setAttribute('aria-hidden', 'true');
+    document.documentElement.classList.remove('lr-drawer-open');
+    drawer.querySelector('iframe').src = 'about:blank';
+    restoreFocus(closed);
+  }
+
+  /** The trigger, or its counterpart in a refreshed panel */
+  function restoreFocus(closed) {
+    var el = closed.trigger && closed.trigger.isConnected ? closed.trigger : null;
+    var root = findRoot(closed.key);
+    if (!el && root) {
+      var focus = closed.focus || {};
+      var row = focus.uuid ? root.querySelector('.lr-row[data-uuid="' + cssEscape(focus.uuid) + '"]') : null;
+      if (row) {
+        el = row.querySelector('[data-lr-action="edit"]');
+      } else if (focus.where) {
+        var section = root.querySelector('.lr-section[data-section="' + cssEscape(focus.where.section || '') + '"]');
+        var group = section ? section.querySelector('.lr-group[data-subsection="' + cssEscape(focus.where.subsection || '') + '"]') : null;
+        el = (group || section || root).querySelector('[data-lr-action="add"]');
+      }
+    }
+    if (el && el.focus) {
+      el.focus();
+    }
+  }
+
+  function cssEscape(value) {
+    return window.CSS && CSS.escape ? CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
+  }
+
+  /** "+ Neuen Sponsor anlegen" -> "Neuen Sponsor anlegen", for the drawer's title */
+  function linkText(el) {
+    return el.textContent.replace(/^\s*\+\s*/, '').trim();
+  }
+
+  /** Once the panel is refreshed after a save in the drawer, focus goes back into it */
+  function afterDrawerChange(closed, promise) {
+    promise.then(function () {
+      restoreFocus(closed);
+    }).catch(ignore);
+  }
+
+  window.addEventListener('message', function (event) {
+    var data = event.data;
+    if (event.origin !== window.location.origin || !data || data.source !== 'crelish' || data.type !== 'saved') {
+      return;
+    }
+    if (!drawer || !session || event.source !== drawer.querySelector('iframe').contentWindow) {
+      return;
+    }
+    if (data.ctype !== session.ctype || typeof data.uuid !== 'string' || data.uuid === '') {
+      return;
+    }
+
+    var closed = session;
+    closeDrawer();
+    var root = findRoot(closed.key);
+    if (!root) {
+      return;
+    }
+
+    if (closed.mode === 'create') {
+      // Link the new record where the editor started, like a pick
+      afterDrawerChange(closed, change(root, 'add', {
+        section: closed.where ? closed.where.section : '',
+        subsection: closed.where ? closed.where.subsection : '',
+        pick: data.uuid
+      }));
+    } else {
+      setBusy(root, true);
+      afterDrawerChange(closed, refresh(root).catch(function (error) {
+        setBusy(root, false);
+        showError(root, error);
+        throw error;
+      }));
+    }
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && isDrawerOpen() && !event.defaultPrevented) {
+      event.preventDefault();
+      closeDrawer();
+    }
+  });
+
+  // Keep focus inside the open drawer (it is modal)
+  document.addEventListener('focusin', function (event) {
+    if (isDrawerOpen() && drawer && !drawer.contains(event.target)) {
+      drawer.querySelector('.lr-drawer-close').focus();
     }
   });
 })();
