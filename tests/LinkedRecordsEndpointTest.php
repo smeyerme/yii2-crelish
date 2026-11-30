@@ -378,5 +378,48 @@ namespace {
     $brokenHtml = LinkedRecords::widget(['model' => (object)['uuid' => PARENT_A, 'ctype' => 'fixture'], 'formKey' => 'broken', 'data' => null, 'field' => $broken]);
     check('misconfigured field: the form still renders, the panel says why', true, str_contains($brokenHtml, 'foreignKey'));
 
+    echo "\nAsset positions next to the CMS layout\n";
+    // The edit form renders the field (and its bundle) first; the layout then
+    // registers CrelishAsset, whose jsOptions put it and YiiAsset in the head
+    // (views/layouts/crelish.twig). Both orders must be accepted by the View.
+    $layoutOrders = [
+        'field first, then the layout (as in the edit form)' => [true, false],
+        'layout first, then the field' => [false, true],
+    ];
+    foreach ($layoutOrders as $name => [$fieldFirst, $layoutFirst]) {
+        lrApp(9);
+        // CrelishAsset as declared (depends, jsOptions), without publishing its files
+        Yii::$app->assetManager->bundles = [\giantbits\crelish\CrelishAsset::class => ['sourcePath' => null, 'css' => [], 'js' => []]];
+        $view = Yii::$app->view;
+        try {
+            if ($layoutFirst) {
+                \giantbits\crelish\CrelishAsset::register($view);
+            }
+            $html = LinkedRecords::widget(['model' => (object)['uuid' => PARENT_A, 'ctype' => 'fixture'], 'formKey' => 'sponsors', 'data' => null, 'field' => $field]);
+            if ($fieldFirst) {
+                \giantbits\crelish\CrelishAsset::register($view);
+            }
+            ob_start();
+            $view->beginPage();
+            echo '<html><head>';
+            $view->head();
+            echo '</head><body>';
+            $view->beginBody();
+            echo $html;
+            $view->endBody();
+            echo '</body></html>';
+            $view->endPage();
+            $page = ob_get_clean();
+            $result = 'ok';
+        } catch (\Throwable $e) {
+            $page = '';
+            $result = get_class($e) . ': ' . $e->getMessage();
+        }
+        check("$name: no asset position conflict", 'ok', $result);
+        $yii = strpos($page, '/yii.js');
+        $panelJs = strpos($page, '/linkedrecords.js');
+        check("$name: panel script after yii.js", true, $yii !== false && $panelJs !== false && $yii < $panelJs);
+    }
+
     shortLinkDone();
 }

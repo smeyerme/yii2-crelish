@@ -3,7 +3,9 @@
  *
  * Every change is sent to /crelish/linked-records/<action> right away; the
  * panel then fetches its markup again and replaces itself. All listeners are
- * delegated from the document, so a replaced panel needs no set-up.
+ * delegated from the document, so a replaced panel needs no set-up, and the
+ * script works wherever it loads (head or end of body): it touches no element
+ * until an event arrives.
  *
  * The panel sits inside the parent's form: Enter in its inputs must never
  * submit that form, and its inputs carry no name.
