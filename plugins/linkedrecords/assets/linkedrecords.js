@@ -71,19 +71,25 @@
     return fetch(url, options).then(function (response) {
       if (!response.ok || response.redirected) {
         return response.json().catch(function () { return {}; }).then(function (data) {
-          throw new Error(data && data.message ? data.message : '');
+          var error = new Error(data && data.message ? data.message : '');
+          error.status = response.status;
+          throw error;
         });
       }
       return action === 'panel' ? response.text() : response.json();
     });
   }
 
-  function showError(root, detail) {
+  /** A 409 carries the editor's message itself ("schon verknüpft"); anything else is a failure. */
+  function showError(root, error) {
     var box = root.querySelector('.lr-error');
     if (!box) {
       return;
     }
-    box.textContent = box.getAttribute('data-message') + (detail ? ' (' + detail + ')' : '');
+    var detail = error && error.message;
+    box.textContent = error && error.status === 409 && detail
+      ? detail
+      : box.getAttribute('data-message') + (detail ? ' (' + detail + ')' : '');
     box.hidden = false;
   }
 
@@ -125,7 +131,7 @@
       return refresh(root).then(function () { return data; });
     }).catch(function (error) {
       setBusy(root, false);
-      showError(root, error && error.message);
+      showError(root, error);
       throw error;
     });
   }
@@ -163,6 +169,7 @@
    * synchronously, inside the click, so popup blockers let it through.
    */
   function addBare(root, where) {
+    stale = true;
     var tab = window.open('', '_blank');
     change(root, 'add', where).then(function (data) {
       if (tab) {
@@ -208,13 +215,15 @@
     search(root, picker, '');
   }
 
+  /** Resolves true once the results for q are shown (false when a newer search won). */
   function search(root, picker, q) {
     var seq = (picker._lrSeq || 0) + 1;
     picker._lrSeq = seq;
-    request(root, 'search', { q: q }).then(function (results) {
+    return request(root, 'search', { q: q }).then(function (results) {
       if (picker._lrSeq !== seq) {
-        return;
+        return false;
       }
+      picker._lrShown = q;
       var list = picker.querySelector('.lr-picker-results');
       list.textContent = '';
       results.forEach(function (result) {
@@ -229,8 +238,9 @@
         list.appendChild(item);
       });
       picker.querySelector('.lr-picker-empty').hidden = results.length > 0;
+      return true;
     }).catch(function (error) {
-      showError(root, error && error.message);
+      showError(root, error);
     });
   }
 
@@ -349,10 +359,7 @@
       if (event.target.matches('[data-lr-group-name]')) {
         submitGroup(root, event.target);
       } else if (event.target.matches('[data-lr-search]')) {
-        var first = event.target.closest('.lr-picker').querySelector('[data-lr-action="pick"]');
-        if (first) {
-          first.click();
-        }
+        pickFirst(root, event.target);
       }
     } else if (event.key === 'Escape' && event.target.matches('[data-lr-search]')) {
       event.preventDefault();
@@ -361,6 +368,32 @@
   });
 
   var searchTimer = null;
+
+  /**
+   * Enter in the search links the first hit, but only a hit for what is typed now:
+   * while the shown results belong to an older query, search first, then pick.
+   */
+  function pickFirst(root, input) {
+    var picker = input.closest('.lr-picker');
+    var pick = function () {
+      var first = picker.querySelector('[data-lr-action="pick"]');
+      if (first && picker.isConnected) {
+        first.click();
+      }
+    };
+    if (picker._lrShown === input.value) {
+      pick();
+      return;
+    }
+    clearTimeout(searchTimer);
+    var q = input.value;
+    search(root, picker, q).then(function (current) {
+      if (current && input.value === q) {
+        pick();
+      }
+    });
+  }
+
   document.addEventListener('input', function (event) {
     if (!event.target.matches || !event.target.matches('[data-lr-search]')) {
       return;
@@ -446,10 +479,44 @@
     }).catch(function (error) {
       // Put the rows back as stored, then say why
       refresh(root).then(function (fresh) {
-        showError(fresh, error && error.message);
+        showError(fresh, error);
       }).catch(ignore);
     });
   });
+
+  // Back from a child form (new tab) ---------------------------------------------
+
+  /**
+   * Set when an entry was created or a child form opened in another tab: when the
+   * editor comes back, the panels are fetched again so names entered there show.
+   */
+  var stale = false;
+
+  document.addEventListener('click', function (event) {
+    var link = event.target.closest ? event.target.closest('a[target="_blank"]') : null;
+    if (rootOf(link)) {
+      stale = true;
+    }
+  });
+
+  function refreshWhenBack() {
+    if (!stale || document.visibilityState === 'hidden') {
+      return;
+    }
+    var skipped = false;
+    Array.prototype.forEach.call(document.querySelectorAll(ROOT), function (root) {
+      // Leave a panel alone while the editor is working in it; it is refreshed next time
+      if (root.classList.contains('is-busy') || root.querySelector('.lr-picker, .is-confirming, .lr-group-form:not([hidden])')) {
+        skipped = true;
+      } else {
+        refresh(root).catch(ignore);
+      }
+    });
+    stale = skipped;
+  }
+
+  window.addEventListener('focus', refreshWhenBack);
+  document.addEventListener('visibilitychange', refreshWhenBack);
 
   document.addEventListener('dragend', function () {
     if (!drag) {

@@ -6,6 +6,7 @@ use Yii;
 use yii\base\InvalidArgumentException;
 use yii\db\Connection;
 use yii\db\Query;
+use yii\web\ConflictHttpException;
 use yii\web\ForbiddenHttpException;
 
 /**
@@ -56,17 +57,27 @@ class LinkedRecordsService
     }
 
     /**
+     * A picked record is linked online. Without a pick the row is created empty, to be
+     * filled in its own form, and starts offline (1): an empty or abandoned entry must
+     * never show on a public page.
+     *
      * @return string uuid of the new child record
+     * @throws ConflictHttpException when the picked record is already linked to the parent
      */
     public function add(LinkedRecordsConfig $c, string $parentUuid, ?string $section, ?string $subsection, ?string $pickUuid): string
     {
+        $picked = $c->pick !== null && $pickUuid !== null;
+        if ($picked && (new Query())->from($this->childTable)->where([$c->foreignKey => $parentUuid, $c->pick => $pickUuid])->exists($this->db)) {
+            throw new ConflictHttpException(self::alreadyLinkedMessage());
+        }
+
         $uuid = $this->uuid();
         $now = time();
 
         $row = [
             'uuid' => $uuid,
             $c->foreignKey => $parentUuid,
-            'state' => 2,
+            'state' => $picked ? 2 : 1,
             $c->sort => $this->maxSort($c, $parentUuid, $section, $subsection) + 1,
             'created' => $now,
             'updated' => $now,
@@ -153,19 +164,38 @@ class LinkedRecordsService
     }
 
     /**
+     * The editor's message for a record that is already linked to the parent.
+     */
+    public static function alreadyLinkedMessage(): string
+    {
+        return Yii::t('crelish', 'Dieser Eintrag ist schon verknüpft.');
+    }
+
+    /**
+     * Records that can be picked for the parent: matching title, not offline (0),
+     * and not linked to this parent already.
+     *
      * @return list<array{uuid:string,title:string}>
      */
-    public function search(LinkedRecordsConfig $c, string $q, int $limit = 20): array
+    public function search(LinkedRecordsConfig $c, string $parentUuid, string $q, int $limit = 20): array
     {
-        if ($this->pickTable === null) {
+        if ($this->pickTable === null || $c->pick === null) {
             return [];
         }
+
+        // IS NOT NULL: one NULL in a NOT IN list makes the condition match nothing
+        $linked = (new Query())
+            ->select($c->pick)
+            ->from($this->childTable)
+            ->where([$c->foreignKey => $parentUuid])
+            ->andWhere(['not', [$c->pick => null]]);
 
         $rows = (new Query())
             ->select(['uuid', 'systitle'])
             ->from($this->pickTable)
             ->where(['<>', 'state', 0])
             ->andWhere(['like', 'systitle', $q])
+            ->andWhere(['not in', 'uuid', $linked])
             ->orderBy(['systitle' => SORT_ASC])
             ->limit($limit)
             ->all($this->db);

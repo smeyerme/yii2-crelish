@@ -196,6 +196,7 @@ return [
   'Weiter' => 'Weiter',
   'Titel suchen' => 'Titel suchen',
   'Keine Treffer' => 'Keine Treffer',
+  'Dieser Eintrag ist schon verknüpft.' => 'Dieser Eintrag ist schon verknüpft.',
   'Kopie erstellen (offline)' => 'Kopie erstellen (offline)',
   'Kopie von' => 'Kopie von',
   'Abbrechen' => 'Abbrechen',

@@ -178,7 +178,7 @@ namespace {
 
         $db->createCommand()->batchInsert('fixture', ['uuid', 'title', 'state'], [[PARENT_A, 'IHF 2026', 2], [PARENT_B, 'IHF 2025', 2]])->execute();
         $db->createCommand()->batchInsert('fixturepicked', ['uuid', 'systitle', 'state'], [
-            ['pk1', 'Alpha AG', 2], ['pk2', 'Beta <b>GmbH</b>', 2], ['pk3', 'Gamma SA', 2],
+            ['pk1', 'Alpha AG', 2], ['pk2', 'Beta <b>GmbH</b>', 2], ['pk3', 'Gamma SA', 2], ['pk4', 'Delta AG', 2],
         ])->execute();
         $db->createCommand()->batchInsert('fixturechild', ['uuid', 'event', 'sponsor', 'level', 'groupLabel', 'sortOrder', 'state', 'created', 'updated'], [
             ['c1', PARENT_A, 'pk1', 'partner', null, 1, 2, 1, 1],
@@ -281,14 +281,28 @@ namespace {
 
     echo "\nadd\n";
     lrApp(9, 'POST');
-    $added = lrRun('add', $ctx + ['section' => 'partner', 'subsection' => 'Mécènes', 'pick' => 'pk2']);
+    $added = lrRun('add', $ctx + ['section' => 'partner', 'subsection' => 'Mécènes', 'pick' => 'pk4']);
     $uuid = is_array($added) ? ($added['uuid'] ?? null) : null;
     $row = $uuid ? lrChild($uuid) : null;
     check('returns the new uuid', true, is_string($uuid) && $row !== null);
-    check('row points at the parent, in the section and group, last, online', [PARENT_A, 'pk2', 'partner', 'Mécènes', 4, 2], $row ? [$row['event'], $row['sponsor'], $row['level'], $row['groupLabel'], (int)$row['sortOrder'], (int)$row['state']] : null);
+    check('row points at the parent, in the section and group, last, online', [PARENT_A, 'pk4', 'partner', 'Mécènes', 4, 2], $row ? [$row['event'], $row['sponsor'], $row['level'], $row['groupLabel'], (int)$row['sortOrder'], (int)$row['state']] : null);
     check('returns the edit url', '/crelish/content/update?ctype=fixturechild&uuid=' . $uuid, is_array($added) ? ($added['editUrl'] ?? null) : null);
     $note = lrRun('add', ['field' => 'notes'] + $ctx + ['section' => '']);
-    check('without pick a bare child is created', [PARENT_A, 2], is_array($note) ? array_map(fn($v) => is_numeric($v) ? (int)$v : $v, array_values((new Query())->select(['event', 'state'])->from('fixturenote')->where(['uuid' => $note['uuid']])->one(Yii::$app->db))) : $note);
+    check('without pick a bare child is created, offline', [PARENT_A, 1], is_array($note) ? array_map(fn($v) => is_numeric($v) ? (int)$v : $v, array_values((new Query())->select(['event', 'state'])->from('fixturenote')->where(['uuid' => $note['uuid']])->one(Yii::$app->db))) : $note);
+
+    // An already linked record: a friendly 409, not a database error (unique index in production)
+    lrApp(9, 'POST', $xhr);
+    $conflict = null;
+    try {
+        Yii::$app->request->enableCsrfValidation = false;
+        Yii::$app->request->setBodyParams($ctx + ['section' => 'partner', 'pick' => 'pk1']);
+        lrController()->runAction('add');
+    } catch (\Throwable $e) {
+        $conflict = $e;
+    }
+    check('already linked: 409', \yii\web\ConflictHttpException::class, $conflict ? get_class($conflict) : null);
+    check('already linked: message for the editor', 'Dieser Eintrag ist schon verknüpft.', $conflict?->getMessage());
+    check('already linked: nothing written', 4, (int)(new Query())->from('fixturechild')->count('*', Yii::$app->db));
 
     echo "\nstate\n";
     lrApp(9, 'POST');
@@ -318,7 +332,9 @@ namespace {
 
     echo "\nsearch\n";
     lrApp(9);
-    check('finds picked records by title', [['uuid' => 'pk1', 'title' => 'Alpha AG']], lrRun('search', $ctx + ['q' => 'Alph']));
+    check('finds picked records by title', [['uuid' => 'pk4', 'title' => 'Delta AG']], lrRun('search', $ctx + ['q' => 'Delta']));
+    check('records already linked to this parent are not offered', [], lrRun('search', $ctx + ['q' => 'Alph']));
+    check('records linked only to another parent are offered', [['uuid' => 'pk2', 'title' => 'Beta <b>GmbH</b>']], lrRun('search', ['parent' => PARENT_B] + $ctx + ['q' => 'Beta']));
 
     echo "\npanel endpoint\n";
     lrApp(9);

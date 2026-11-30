@@ -11,10 +11,12 @@ use giantbits\crelish\plugins\linkedrecords\LinkedRecords;
 use Yii;
 use yii\base\InvalidArgumentException;
 use yii\base\InvalidConfigException;
+use yii\db\IntegrityException;
 use yii\db\Query;
 use yii\filters\AccessControl;
 use yii\filters\VerbFilter;
 use yii\web\BadRequestHttpException;
+use yii\web\ConflictHttpException;
 use yii\web\Controller;
 use yii\web\Response;
 
@@ -78,9 +80,9 @@ class LinkedRecordsController extends Controller
    */
   public function actionSearch(): array
   {
-    [$config, $service] = $this->context();
+    [$config, $service, $parent] = $this->context();
 
-    return $service->search($config, trim($this->stringParam('q')));
+    return $service->search($config, $parent, trim($this->stringParam('q')));
   }
 
   /**
@@ -101,7 +103,12 @@ class LinkedRecordsController extends Controller
       }
     }
 
-    $uuid = $service->add($config, $parent, $section, $subsection, $pick);
+    try {
+      $uuid = $service->add($config, $parent, $section, $subsection, $pick);
+    } catch (IntegrityException $e) {
+      // A unique index the service's own check did not see coming (two editors at once)
+      throw new ConflictHttpException(LinkedRecordsService::alreadyLinkedMessage(), 0, $e);
+    }
 
     return ['uuid' => $uuid, 'editUrl' => LinkedRecords::editUrl($config, $uuid)];
   }

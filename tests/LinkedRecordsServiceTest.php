@@ -54,6 +54,7 @@ const PA = 'parent-A';
 const PB = 'parent-B';
 $db->createCommand()->batchInsert('picked', ['uuid', 'systitle', 'state'], [
     ['pk1', 'Alpha AG', 2], ['pk2', 'Beta GmbH', 2], ['pk3', 'Gamma SA', 2], ['pk4', 'Alphabet', 1], ['pk5', 'Gone', 0],
+    ['pk6', 'Delta AG', 2], ['pk7', 'Epsilon AG', 2],
 ])->execute();
 $ins = fn(string $uuid, string $parent, ?string $pick, ?string $level, ?string $group, int $sort, int $state = 2) => $db->createCommand()->insert('child', [
     'uuid' => $uuid, 'event' => $parent, 'sponsor' => $pick, 'sponsorLevel' => $level, 'groupLabel' => $group, 'sortOrder' => $sort, 'state' => $state, 'created' => 1, 'updated' => 1, 'label' => 'x', 'weight' => 1,
@@ -86,18 +87,37 @@ $flatSvc = $svc->sections(LinkedRecordsConfig::fromField($field(['ctype' => 'x',
 check('without section config a single unnamed section', [[null, '']], array_map(fn($s) => [$s['value'], $s['label']], $flatSvc));
 
 echo "\nadd\n";
-$new = $svc->add($c, PA, 'sponsor', 'Mécènes', 'pk2');
+$new = $svc->add($c, PA, 'sponsor', 'Mécènes', 'pk6');
 $row = (new \yii\db\Query())->from('child')->where(['uuid' => $new])->one($db);
 check('uuid is a v4 uuid', 1, preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $new));
 check('new row is online', 2, (int)$row['state']);
 check('sort is previous max + 1', 3, (int)$row['sortOrder']);
-check('parent, pick, section and group set', [PA, 'pk2', 'sponsor', 'Mécènes'], [$row['event'], $row['sponsor'], $row['sponsorLevel'], $row['groupLabel']]);
+check('parent, pick, section and group set', [PA, 'pk6', 'sponsor', 'Mécènes'], [$row['event'], $row['sponsor'], $row['sponsorLevel'], $row['groupLabel']]);
 check('created and updated are timestamps', true, (int)$row['created'] > 1600000000 && (int)$row['updated'] > 1600000000);
-$empty = $svc->add($c, PA, 'media', null, 'pk1');
+$empty = $svc->add($c, PA, 'media', null, 'pk7');
 check('first row of an empty group gets sort 1', 1, (int)(new \yii\db\Query())->select('sortOrder')->from('child')->where(['uuid' => $empty])->scalar($db));
 
 $required = (new \yii\db\Query())->select(['label', 'weight'])->from('child')->where(['uuid' => $empty])->one($db);
 check('required columns without default get an empty value of their type', ['', 0], [$required['label'], (int)$required['weight']]);
+
+// Without a pick the row is created empty and filled in its own form: it starts offline,
+// so an empty or abandoned entry never shows on a public page.
+$titled = LinkedRecordsConfig::fromField($field(['ctype' => 'x', 'foreignKey' => 'event', 'title' => 'label', 'sort' => 'sortOrder']), $definitionFor);
+$bare = $svc->add($titled, PA, null, null, null);
+check('a new row without a pick starts offline', 1, (int)(new \yii\db\Query())->select('state')->from('child')->where(['uuid' => $bare])->scalar($db));
+
+$before = (int)(new \yii\db\Query())->from('child')->count('*', $db);
+$conflict = null;
+try {
+    $svc->add($c, PA, 'premium', null, 'pk1');
+} catch (\yii\web\ConflictHttpException $e) {
+    $conflict = $e->getMessage();
+}
+check('a record already linked to the parent is refused', 'Dieser Eintrag ist schon verknüpft.', $conflict);
+check('nothing written by the refused add', $before, (int)(new \yii\db\Query())->from('child')->count('*', $db));
+$elsewhere = $svc->add($c, PB, 'partner', null, 'pk2');
+check('the same record can be linked to another parent', PB, (new \yii\db\Query())->select('event')->from('child')->where(['uuid' => $elsewhere])->scalar($db));
+$db->createCommand()->delete('child', ['uuid' => $elsewhere])->execute();
 
 echo "\nsetState\n";
 check('returns the number of changed rows', 2, $svc->setState($c, PA, ['c1', 'c2'], 1));
@@ -141,7 +161,12 @@ check('foreign row unchanged', [2, 'partner', 1], [(int)$b['state'], $b['sponsor
 check('rows of a rejected reorder untouched', ['sponsor', 5], [(new \yii\db\Query())->select('sponsorLevel')->from('child')->where(['uuid' => 'c5'])->scalar($db), (int)(new \yii\db\Query())->select('sortOrder')->from('child')->where(['uuid' => 'c5'])->scalar($db)]);
 
 echo "\nsearch\n";
-check('search by systitle, state <> 0, ordered', [['uuid' => 'pk1', 'title' => 'Alpha AG'], ['uuid' => 'pk4', 'title' => 'Alphabet']], $svc->search($c, 'Alph'));
-check('search honours the limit', 1, count($svc->search($c, 'a', 1)));
+check('search by systitle, state <> 0, ordered', [['uuid' => 'pk1', 'title' => 'Alpha AG'], ['uuid' => 'pk4', 'title' => 'Alphabet']], $svc->search($c, 'parent-C', 'Alph'));
+check('search honours the limit', 1, count($svc->search($c, 'parent-C', 'a', 1)));
+check('records already linked to the parent are not offered', [['uuid' => 'pk4', 'title' => 'Alphabet']], $svc->search($c, PA, 'Alph'));
+check('records linked to another parent are still offered', [['uuid' => 'pk2', 'title' => 'Beta GmbH']], $svc->search($c, PB, 'Beta'));
+// A row without a pick (NULL) must not empty the result: NOT IN with a NULL matches nothing
+$ins('cX', PB, null, 'partner', null, 9);
+check('a row without a pick does not hide every record', [['uuid' => 'pk2', 'title' => 'Beta GmbH']], $svc->search($c, PB, 'Beta'));
 
 shortLinkDone();
