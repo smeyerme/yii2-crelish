@@ -347,7 +347,14 @@
   document.addEventListener('click', function (event) {
     var button = event.target.closest ? event.target.closest('[data-lr-action]') : null;
     var root = rootOf(button);
-    if (!root || root.classList.contains('is-busy')) {
+    if (!root) {
+      return;
+    }
+    if (root.classList.contains('is-busy')) {
+      // Enter on a focused edit/create link still fires click: never load the overlay form in this tab
+      if (button.tagName === 'A' && !opensElsewhere(event, button)) {
+        event.preventDefault();
+      }
       return;
     }
     if (opensElsewhere(event, button)) {
@@ -625,21 +632,45 @@
       }
     });
 
-    // Escape inside the form closes too (same origin); widgets that use Escape themselves prevent it
+    // Escape inside the form closes too (same origin), but only when it is not meant for a
+    // dialog, picker or dropdown of the form: Bootstrap's modal closes on Escape without
+    // preventing it, and by the time the event bubbles up the modal has already lost .show.
+    // So whether such a widget is open is decided in the capture phase, before any handler ran.
     el.querySelector('iframe').addEventListener('load', function () {
+      var doc;
       try {
-        this.contentDocument.addEventListener('keydown', function (event) {
-          if (event.key === 'Escape' && !event.defaultPrevented && isDrawerOpen()) {
-            closeDrawer();
-          }
-        });
+        doc = this.contentDocument;
       } catch (e) {
-        // A page of another origin: nothing to listen to
+        return; // A page of another origin: nothing to listen to
       }
+      if (!doc) {
+        return;
+      }
+      var forWidget = null;
+      doc.addEventListener('keydown', function (event) {
+        forWidget = event.key === 'Escape' && widgetOpen(doc, event.target) ? event : null;
+      }, true);
+      doc.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && event !== forWidget && !event.defaultPrevented && isDrawerOpen()) {
+          closeDrawer();
+        }
+      });
     });
 
     document.body.appendChild(el);
     return el;
+  }
+
+  /**
+   * Open modals, dialogs, pickers and dropdowns of the form in the drawer (Bootstrap, native,
+   * Trumbowyg, select2, flatpickr, the asset connector's file picker)
+   */
+  var WIDGET_OPEN = '.modal.show, [aria-modal="true"], dialog[open], .trumbowyg-modal, '
+    + '.select2-container--open, .dropdown-menu.show, .flatpickr-calendar.open, .image-selector-modal';
+  var WIDGET = '.modal, [role="dialog"], dialog, .trumbowyg-modal, .image-selector-modal';
+
+  function widgetOpen(doc, target) {
+    return !!doc.querySelector(WIDGET_OPEN) || !!(target && target.closest && target.closest(WIDGET));
   }
 
   /**
