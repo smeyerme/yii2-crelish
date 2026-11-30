@@ -35,4 +35,20 @@ check('payload has no raw ampersand', false, str_contains($payload, '&'));
 check('payload still decodes to the original values', ['source' => 'crelish', 'type' => 'saved', 'ctype' => '</script><b>', 'uuid' => "u'\"&"], json_decode($payload, true));
 check('payload quotes are only the 8 structural ones', 16, substr_count($payload, '"'));
 
+// The CMS layout calls overlay_save_signal() as a Twig function: every CMS page fails to compile without it
+shortLinkApp([], [], ['components' => ['view' => ['renderers' => [
+    'twig' => array_merge(\giantbits\crelish\config\ComponentsConfig::getConfig()['view']['renderers']['twig'], ['cachePath' => false]),
+]]]]);
+$registerTwig = new ReflectionMethod(\giantbits\crelish\Bootstrap::class, 'registerTwigGlobals');
+$registerTwig->invoke(new \giantbits\crelish\Bootstrap());
+$twig = Yii::createObject(Yii::$app->view->renderers['twig'])->twig;
+check('overlay_save_signal is a Twig function', true, $twig->getFunction('overlay_save_signal') !== null);
+try {
+    $twig->parse($twig->tokenize(new \Twig\Source(file_get_contents(dirname(__DIR__) . '/views/layouts/crelish.twig'), 'crelish.twig')));
+    $parsed = 'ok';
+} catch (\Throwable $e) {
+    $parsed = get_class($e) . ': ' . $e->getMessage();
+}
+check('the CMS layout compiles', 'ok', $parsed);
+
 shortLinkDone();

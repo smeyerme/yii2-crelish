@@ -494,9 +494,11 @@ class Bootstrap implements BootstrapInterface
       return \giantbits\crelish\components\widgets\HeaderBar::widget($config);
     };
 
-    Yii::$app->view->renderers['twig']['globals']['overlay_save_signal'] = function () {
-      return \giantbits\crelish\components\OverlaySaveSignal::consumeScript();
-    };
+    // A function, not a global: the layout calls it, and Twig resolves name() only among functions
+    Yii::$app->view->renderers['twig']['functions']['overlay_save_signal'] = [
+      \giantbits\crelish\components\OverlaySaveSignal::class,
+      'consumeScript',
+    ];
   }
 
   /**
