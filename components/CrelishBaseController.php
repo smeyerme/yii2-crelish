@@ -489,12 +489,16 @@ JS;
       return '';
     }
 
+    // The page script reads this select's value on load, so the selected option also decides
+    // which language's inputs show and whether the auto-translate button is visible.
+    $initialLanguage = self::initialEditLanguage((string)($this->ctype ?? ''), $this->model ?? null);
+
     $html = Html::beginTag('div', ['class' => 'lang-ui-switch']);
     $html .= '<span>' . Yii::t('app', 'Select language to edit:') . '</span><select id="language-select">';
     foreach (Yii::$app->params['crelish']['languages'] as $lang) {
       $html .= Html::tag('option', strtoupper($lang), [
         'value' => $lang,
-        'selected' => ($lang == self::defaultContentLanguage())
+        'selected' => ($lang == $initialLanguage)
       ]);
     }
     $html .= '</select>';
@@ -913,6 +917,31 @@ JS;
   private function isTranslation($lang): bool
   {
     return !empty($lang) && !CrelishBaseHelper::isDefaultContentLanguage((string)$lang, self::defaultContentLanguage());
+  }
+
+  /**
+   * The language the edit form opens in. Opt-in: params['crelish']['editLanguageResolver']
+   * is a callable (string $ctype, ?object $model): ?string; its answer counts only if it is
+   * one of the configured languages. Anything else, including a throwing resolver, falls back
+   * to defaultContentLanguage().
+   */
+  public static function initialEditLanguage(string $ctype, ?object $model): string
+  {
+    $default = self::defaultContentLanguage();
+    $resolver = Yii::$app->params['crelish']['editLanguageResolver'] ?? null;
+    if (!is_callable($resolver)) {
+      return $default;
+    }
+
+    try {
+      $language = $resolver($ctype, $model);
+    } catch (\Throwable $e) {
+      Yii::warning('editLanguageResolver failed: ' . $e->getMessage(), __METHOD__);
+      return $default;
+    }
+
+    $languages = Yii::$app->params['crelish']['languages'] ?? [];
+    return is_string($language) && in_array($language, $languages, true) ? $language : $default;
   }
 
   /**
