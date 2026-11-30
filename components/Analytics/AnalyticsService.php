@@ -58,10 +58,10 @@ class AnalyticsService extends Component
   {
     $request = Yii::$app->request;
     $params = [
-      'page_location' => $request->absoluteUrl,
+      'page_location' => UrlRedactor::redact($request->absoluteUrl),
       'user_agent' => $request->userAgent,
       'ip_address' => $request->userIP,
-      'referrer' => $request->referrer,
+      'referrer' => UrlRedactor::redact($request->referrer),
       'session_id' => Yii::$app->session->id,
       'language' => Yii::$app->language,
       'screen_resolution' => Yii::$app->session->get('screen_resolution'),
@@ -219,7 +219,7 @@ class AnalyticsService extends Component
     $this->queueEvent('error', [
       'error_code' => $errorCode,
       'error_message' => $errorMessage,
-      'page_location' => Yii::$app->request->absoluteUrl
+      'page_location' => UrlRedactor::redact(Yii::$app->request->absoluteUrl)
     ]);
   }
 
@@ -345,7 +345,7 @@ class AnalyticsService extends Component
       'action' => $action,
       'network' => $network,
       'target' => $target,
-      'page_url' => Yii::$app->request->absoluteUrl
+      'page_url' => UrlRedactor::redact(Yii::$app->request->absoluteUrl)
     ]);
   }
 }

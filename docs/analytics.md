@@ -46,6 +46,19 @@ Enable analytics in your application configuration:
 ],
 ```
 
+### Secrets in URLs
+
+Query parameters listed in the params never reach the statistics: not in the page URL, the
+session's first URL, the referrer, nor the URL sent to Google Analytics
+(`components/Analytics/UrlRedactor.php`). Use it when links carry an access token:
+
+```php
+'crelish' => ['analytics' => ['redactQueryParams' => ['token']]]
+```
+
+Names match case-insensitively, also as `token[]`; other parameters stay as they were. Rows
+recorded before the setting keep their URLs — clean them once with SQL if needed.
+
 ## Tracking Page Views
 
 Page views are automatically tracked when content is rendered. You can also track manually:

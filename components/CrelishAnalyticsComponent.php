@@ -7,6 +7,7 @@ use Yii;
 use yii\base\Component;
 use yii\db\Query;
 use giantbits\crelish\helpers\CrelishAnalyticsPeriod;
+use giantbits\crelish\components\Analytics\UrlRedactor;
 use yii\db\Expression;
 use yii\helpers\ArrayHelper;
 
@@ -100,8 +101,9 @@ class CrelishAnalyticsComponent extends Component
     $userId = !Yii::$app->user->isGuest ? Yii::$app->user->id : null;
     $ip = Yii::$app->request->userIP;
     $userAgent = Yii::$app->request->userAgent;
-    $referer = Yii::$app->request->referrer;
-    $url = Yii::$app->request->absoluteUrl;
+    // Listed query parameters (an access token) never reach the statistics
+    $referer = UrlRedactor::redact(Yii::$app->request->referrer);
+    $url = UrlRedactor::redact(Yii::$app->request->absoluteUrl);
 
     // Update session data
     $sessionState = $this->updateSession([
@@ -196,7 +198,7 @@ class CrelishAnalyticsComponent extends Component
         'user_agent' => mb_substr((string)Yii::$app->request->userAgent, 0, 255),
         'is_bot' => $isBot ? 1 : 0,
         'first_page_uuid' => $elementUuid,
-        'first_url' => mb_substr(Yii::$app->request->absoluteUrl, 0, 255),
+        'first_url' => mb_substr((string)UrlRedactor::redact(Yii::$app->request->absoluteUrl), 0, 255),
         'total_pages' => 0,
       ])->execute();
     } elseif ($isBot && (int)$session['is_bot'] !== 1) {
