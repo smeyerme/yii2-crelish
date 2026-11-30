@@ -1,0 +1,143 @@
+<?php
+
+/**
+ * LinkedRecordsService: records that point at a parent record, grouped into
+ * sections and groups, with add / state / reorder / remove.
+ *
+ * Run with:  php tests/LinkedRecordsServiceTest.php
+ */
+
+declare(strict_types=1);
+
+require __DIR__ . '/shortlink/bootstrap.php';
+
+use giantbits\crelish\components\LinkedRecords\LinkedRecordsConfig;
+use giantbits\crelish\components\LinkedRecords\LinkedRecordsService;
+
+shortLinkApp();
+$db = Yii::$app->db;
+
+$db->createCommand('CREATE TABLE parent (uuid varchar(36) PRIMARY KEY)')->execute();
+$db->createCommand('CREATE TABLE child (uuid varchar(36) PRIMARY KEY, event varchar(36), sponsor varchar(36), sponsorLevel varchar(50), groupLabel varchar(100), sortOrder integer, state integer, created integer, updated integer)')->execute();
+$db->createCommand('CREATE TABLE picked (uuid varchar(36) PRIMARY KEY, systitle varchar(255), state integer)')->execute();
+$db->createCommand('CREATE TABLE translation (uuid varchar(36), source_model varchar(100), source_model_uuid varchar(36), source_model_attribute varchar(100), language varchar(10), translation text)')->execute();
+$db->createCommand('CREATE TABLE translation_meta (id integer primary key autoincrement, source_model varchar(100), source_model_uuid varchar(36), source_model_attribute varchar(100), language varchar(10), source_language varchar(10), source_hash varchar(64), output_hash varchar(64), model varchar(100), created integer)')->execute();
+
+$definition = (object)['fields' => [
+    (object)['key' => 'sponsor', 'type' => 'relationSelect'],
+    (object)['key' => 'sponsorLevel', 'type' => 'dropDownList', 'items' => (object)[
+        'premium' => 'Premium-Partner', 'partner' => 'Partner', 'sponsor' => 'Sponsor', 'media' => 'Medienpartner', 'supporter' => 'Unterstützer',
+    ]],
+]];
+$field = fn(array $config) => (object)['key' => 'sponsors', 'type' => 'linkedRecords', 'config' => (object)$config];
+$full = ['ctype' => 'eventsponsor', 'foreignKey' => 'event', 'pick' => 'sponsor', 'section' => 'sponsorLevel', 'subsection' => 'groupLabel', 'sort' => 'sortOrder'];
+$definitionFor = fn(string $ctype) => $definition;
+
+echo "Config\n";
+$c = LinkedRecordsConfig::fromField($field($full), $definitionFor);
+check('section items in declared order', ['premium', 'partner', 'sponsor', 'media', 'supporter'], array_keys($c->sectionItems));
+check('section label', 'Medienpartner', $c->sectionItems['media']);
+check('collapseOver defaults to 30', 30, $c->collapseOver);
+$flat = LinkedRecordsConfig::fromField($field(['ctype' => 'x', 'foreignKey' => 'event', 'title' => 'name']), $definitionFor);
+check('no section means no section items', [], $flat->sectionItems);
+foreach (['no pick and no title' => ['ctype' => 'x', 'foreignKey' => 'event'], 'no ctype' => ['foreignKey' => 'event', 'pick' => 'a'], 'no foreignKey' => ['ctype' => 'x', 'pick' => 'a']] as $name => $bad) {
+    $threw = false;
+    try {
+        LinkedRecordsConfig::fromField($field($bad), $definitionFor);
+    } catch (\yii\base\InvalidConfigException) {
+        $threw = true;
+    }
+    check("fromField throws for $name", true, $threw);
+}
+
+const PA = 'parent-A';
+const PB = 'parent-B';
+$db->createCommand()->batchInsert('picked', ['uuid', 'systitle', 'state'], [
+    ['pk1', 'Alpha AG', 2], ['pk2', 'Beta GmbH', 2], ['pk3', 'Gamma SA', 2], ['pk4', 'Alphabet', 1], ['pk5', 'Gone', 0],
+])->execute();
+$ins = fn(string $uuid, string $parent, ?string $pick, ?string $level, ?string $group, int $sort, int $state = 2) => $db->createCommand()->insert('child', [
+    'uuid' => $uuid, 'event' => $parent, 'sponsor' => $pick, 'sponsorLevel' => $level, 'groupLabel' => $group, 'sortOrder' => $sort, 'state' => $state, 'created' => 1, 'updated' => 1,
+])->execute();
+$ins('c1', PA, 'pk1', 'partner', null, 2);
+$ins('c2', PA, 'pk2', 'partner', null, 1);
+$ins('c3', PA, 'pk3', 'sponsor', 'Mécènes', 1);
+$ins('c4', PA, 'pk1', 'sponsor', 'Mécènes', 2, 1);
+$ins('c5', PA, 'pk2', 'sponsor', null, 5);
+$ins('c6', PA, 'pk3', 'legacy', null, 1);
+$ins('cB', PB, 'pk1', 'partner', null, 1);
+
+$svc = new LinkedRecordsService($db, 'child', 'picked');
+
+echo "\nsections\n";
+$sections = $svc->sections($c, PA);
+check('five configured sections plus uncategorised', ['premium', 'partner', 'sponsor', 'media', 'supporter', null], array_column($sections, 'value'));
+check('empty section is still listed', [], $sections[0]['groups']);
+check('uncategorised label', 'Ohne Kategorie', $sections[5]['label']);
+check('section label from items', 'Partner', $sections[1]['label']);
+check('rows ordered by sort', ['c2', 'c1'], array_column($sections[1]['groups'][0]['rows'], 'uuid'));
+check('row shape', ['uuid' => 'c2', 'title' => 'Beta GmbH', 'state' => 2, 'sort' => 1], $sections[1]['groups'][0]['rows'][0]);
+check('null group first, then the named group', [null, 'Mécènes'], array_column($sections[2]['groups'], 'value'));
+check('named group rows', ['c3', 'c4'], array_column($sections[2]['groups'][1]['rows'], 'uuid'));
+check('other parent rows excluded', false, in_array('cB', array_merge(...array_map(fn($s) => array_merge(...array_map(fn($g) => array_column($g['rows'], 'uuid'), $s['groups'] ?: [['rows' => []]])), $sections)), true));
+check('unknown section value lands in uncategorised', ['c6'], array_column($sections[5]['groups'][0]['rows'], 'uuid'));
+check('not collapsed below collapseOver', false, $sections[1]['collapsed']);
+$flatSvc = $svc->sections(LinkedRecordsConfig::fromField($field(['ctype' => 'x', 'foreignKey' => 'event', 'pick' => 'sponsor', 'sort' => 'sortOrder']), $definitionFor), PA);
+check('without section config a single unnamed section', [[null, '']], array_map(fn($s) => [$s['value'], $s['label']], $flatSvc));
+
+echo "\nadd\n";
+$new = $svc->add($c, PA, 'sponsor', 'Mécènes', 'pk2');
+$row = (new \yii\db\Query())->from('child')->where(['uuid' => $new])->one($db);
+check('uuid is a v4 uuid', 1, preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $new));
+check('new row is online', 2, (int)$row['state']);
+check('sort is previous max + 1', 3, (int)$row['sortOrder']);
+check('parent, pick, section and group set', [PA, 'pk2', 'sponsor', 'Mécènes'], [$row['event'], $row['sponsor'], $row['sponsorLevel'], $row['groupLabel']]);
+check('created and updated are timestamps', true, (int)$row['created'] > 1600000000 && (int)$row['updated'] > 1600000000);
+$empty = $svc->add($c, PA, 'media', null, 'pk1');
+check('first row of an empty group gets sort 1', 1, (int)(new \yii\db\Query())->select('sortOrder')->from('child')->where(['uuid' => $empty])->scalar($db));
+
+echo "\nsetState\n";
+check('returns the number of changed rows', 2, $svc->setState($c, PA, ['c1', 'c2'], 1));
+check('both offline', [1, 1], array_map('intval', (new \yii\db\Query())->select('state')->from('child')->where(['uuid' => ['c1', 'c2']])->orderBy('uuid')->column($db)));
+$threw = false;
+try {
+    $svc->setState($c, PA, ['c1'], 0);
+} catch (\yii\base\InvalidArgumentException) {
+    $threw = true;
+}
+check('state other than 1 or 2 is rejected', true, $threw);
+
+echo "\nreorder\n";
+$svc->reorder($c, PA, 'premium', null, ['c1', 'c2']);
+$rows = (new \yii\db\Query())->select(['uuid', 'sponsorLevel', 'groupLabel', 'sortOrder'])->from('child')->where(['uuid' => ['c1', 'c2']])->orderBy('sortOrder')->all($db);
+check('rows moved to premium with sort 1..n', [['c1', 'premium', null, 1], ['c2', 'premium', null, 2]], array_map(fn($r) => [$r['uuid'], $r['sponsorLevel'], $r['groupLabel'], (int)$r['sortOrder']], $rows));
+
+echo "\nremove\n";
+$db->createCommand()->insert('translation', ['uuid' => 't1', 'source_model' => 'eventsponsor', 'source_model_uuid' => 'c3', 'source_model_attribute' => 'x', 'language' => 'en', 'translation' => 'hi'])->execute();
+$db->createCommand()->insert('translation', ['uuid' => 't2', 'source_model' => 'eventsponsor', 'source_model_uuid' => 'c5', 'source_model_attribute' => 'x', 'language' => 'en', 'translation' => 'hi'])->execute();
+$db->createCommand()->insert('translation_meta', ['source_model' => 'eventsponsor', 'source_model_uuid' => 'c3', 'source_model_attribute' => 'x', 'language' => 'en', 'source_language' => 'de', 'source_hash' => 'a', 'output_hash' => 'b', 'model' => 'm', 'created' => 1])->execute();
+check('remove returns true', true, $svc->remove($c, PA, 'c3'));
+$count = fn(string $t, string $u) => (int)(new \yii\db\Query())->from($t)->where([$t === 'child' ? 'uuid' : 'source_model_uuid' => $u])->count('*', $db);
+check('row deleted', 0, $count('child', 'c3'));
+check('translation rows deleted', 0, $count('translation', 'c3'));
+check('translation_meta rows deleted', 0, $count('translation_meta', 'c3'));
+check('other rows keep their translations', 1, $count('translation', 'c5'));
+
+echo "\ntampered input\n";
+foreach (['setState' => fn() => $svc->setState($c, PA, ['cB'], 1), 'reorder' => fn() => $svc->reorder($c, PA, 'premium', null, ['c5', 'cB']), 'remove' => fn() => $svc->remove($c, PA, 'cB')] as $name => $call) {
+    $threw = false;
+    try {
+        $call();
+    } catch (\yii\web\ForbiddenHttpException) {
+        $threw = true;
+    }
+    check("$name of a foreign row throws ForbiddenHttpException", true, $threw);
+}
+$b = (new \yii\db\Query())->from('child')->where(['uuid' => 'cB'])->one($db);
+check('foreign row unchanged', [2, 'partner', 1], [(int)$b['state'], $b['sponsorLevel'], (int)$b['sortOrder']]);
+check('rows of a rejected reorder untouched', ['sponsor', 5], [(new \yii\db\Query())->select('sponsorLevel')->from('child')->where(['uuid' => 'c5'])->scalar($db), (int)(new \yii\db\Query())->select('sortOrder')->from('child')->where(['uuid' => 'c5'])->scalar($db)]);
+
+echo "\nsearch\n";
+check('search by systitle, state <> 0, ordered', [['uuid' => 'pk1', 'title' => 'Alpha AG'], ['uuid' => 'pk4', 'title' => 'Alphabet']], $svc->search($c, 'Alph'));
+check('search honours the limit', 1, count($svc->search($c, 'a', 1)));
+
+shortLinkDone();

@@ -1,0 +1,298 @@
+<?php
+
+namespace giantbits\crelish\components\LinkedRecords;
+
+use Yii;
+use yii\base\InvalidArgumentException;
+use yii\db\Connection;
+use yii\db\Query;
+use yii\web\ForbiddenHttpException;
+
+/**
+ * Reads and changes the child records that point at a parent record.
+ *
+ * Plain queries, no ActiveRecord: the child table is addressed by name and the
+ * columns come from the field's LinkedRecordsConfig.
+ */
+class LinkedRecordsService
+{
+    public function __construct(
+        private readonly Connection $db,
+        private readonly string $childTable,
+        private readonly ?string $pickTable,
+    ) {
+    }
+
+    /**
+     * @return list<array{value:?string,label:string,collapsed:bool,groups:list<array{value:?string,rows:list<array{uuid:string,title:string,state:int,sort:int}>}>}>
+     */
+    public function sections(LinkedRecordsConfig $c, string $parentUuid): array
+    {
+        $rows = $this->rows($c, $parentUuid);
+
+        if ($c->section === null) {
+            return [$this->buildSection(null, '', $rows, $c)];
+        }
+
+        $bySection = [];
+        $uncategorised = [];
+        foreach ($rows as $row) {
+            if (array_key_exists($row['section'], $c->sectionItems)) {
+                $bySection[$row['section']][] = $row;
+            } else {
+                $uncategorised[] = $row;
+            }
+        }
+
+        $sections = [];
+        foreach ($c->sectionItems as $value => $label) {
+            $sections[] = $this->buildSection((string)$value, $label, $bySection[$value] ?? [], $c);
+        }
+        if ($uncategorised !== []) {
+            $sections[] = $this->buildSection(null, Yii::t('crelish', 'Ohne Kategorie'), $uncategorised, $c);
+        }
+
+        return $sections;
+    }
+
+    /**
+     * @return string uuid of the new child record
+     */
+    public function add(LinkedRecordsConfig $c, string $parentUuid, ?string $section, ?string $subsection, ?string $pickUuid): string
+    {
+        $uuid = $this->uuid();
+        $now = time();
+
+        $row = [
+            'uuid' => $uuid,
+            $c->foreignKey => $parentUuid,
+            'state' => 2,
+            $c->sort => $this->maxSort($c, $parentUuid, $section, $subsection) + 1,
+            'created' => $now,
+            'updated' => $now,
+        ];
+        if ($c->pick !== null) {
+            $row[$c->pick] = $pickUuid;
+        }
+        if ($c->section !== null) {
+            $row[$c->section] = $this->emptyToNull($section);
+        }
+        if ($c->subsection !== null) {
+            $row[$c->subsection] = $this->emptyToNull($subsection);
+        }
+
+        $this->db->createCommand()->insert($this->childTable, $row)->execute();
+
+        return $uuid;
+    }
+
+    /**
+     * @param list<string> $childUuids
+     * @return int rows changed
+     */
+    public function setState(LinkedRecordsConfig $c, string $parentUuid, array $childUuids, int $state): int
+    {
+        if ($state !== 1 && $state !== 2) {
+            throw new InvalidArgumentException('State must be 1 (offline) or 2 (online).');
+        }
+        $this->assertOwned($c, $parentUuid, $childUuids);
+
+        return $this->db->createCommand()
+            ->update($this->childTable, ['state' => $state, 'updated' => time()], ['uuid' => $childUuids, $c->foreignKey => $parentUuid])
+            ->execute();
+    }
+
+    /**
+     * Writes sort 1..n and the section/subsection onto every listed row.
+     *
+     * @param list<string> $orderedUuids
+     */
+    public function reorder(LinkedRecordsConfig $c, string $parentUuid, ?string $section, ?string $subsection, array $orderedUuids): void
+    {
+        $this->assertOwned($c, $parentUuid, $orderedUuids);
+
+        $transaction = $this->db->beginTransaction();
+        try {
+            $now = time();
+            foreach (array_values($orderedUuids) as $i => $uuid) {
+                $values = [$c->sort => $i + 1, 'updated' => $now];
+                if ($c->section !== null) {
+                    $values[$c->section] = $this->emptyToNull($section);
+                }
+                if ($c->subsection !== null) {
+                    $values[$c->subsection] = $this->emptyToNull($subsection);
+                }
+                $this->db->createCommand()->update($this->childTable, $values, ['uuid' => $uuid, $c->foreignKey => $parentUuid])->execute();
+            }
+            $transaction->commit();
+        } catch (\Throwable $e) {
+            $transaction->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Deletes the child record together with its translation rows.
+     */
+    public function remove(LinkedRecordsConfig $c, string $parentUuid, string $childUuid): bool
+    {
+        $this->assertOwned($c, $parentUuid, [$childUuid]);
+
+        $transaction = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand()->delete('translation', ['source_model_uuid' => $childUuid])->execute();
+            $this->db->createCommand()->delete('translation_meta', ['source_model_uuid' => $childUuid])->execute();
+            $deleted = $this->db->createCommand()->delete($this->childTable, ['uuid' => $childUuid, $c->foreignKey => $parentUuid])->execute();
+            $transaction->commit();
+        } catch (\Throwable $e) {
+            $transaction->rollBack();
+            throw $e;
+        }
+
+        return $deleted > 0;
+    }
+
+    /**
+     * @return list<array{uuid:string,title:string}>
+     */
+    public function search(LinkedRecordsConfig $c, string $q, int $limit = 20): array
+    {
+        if ($this->pickTable === null) {
+            return [];
+        }
+
+        $rows = (new Query())
+            ->select(['uuid', 'systitle'])
+            ->from($this->pickTable)
+            ->where(['<>', 'state', 0])
+            ->andWhere(['like', 'systitle', $q])
+            ->orderBy(['systitle' => SORT_ASC])
+            ->limit($limit)
+            ->all($this->db);
+
+        return array_map(fn(array $r) => ['uuid' => (string)$r['uuid'], 'title' => (string)$r['systitle']], $rows);
+    }
+
+    /**
+     * @return list<array{uuid:string,title:string,state:int,sort:int,section:?string,subsection:?string}>
+     */
+    private function rows(LinkedRecordsConfig $c, string $parentUuid): array
+    {
+        $columns = ['uuid', 'state', $c->sort];
+        foreach ([$c->pick, $c->title, $c->section, $c->subsection] as $column) {
+            if ($column !== null) {
+                $columns[] = $column;
+            }
+        }
+        $records = (new Query())->select(array_unique($columns))->from($this->childTable)->where([$c->foreignKey => $parentUuid])->all($this->db);
+
+        $pickTitles = [];
+        if ($c->title === null && $c->pick !== null && $this->pickTable !== null && $records !== []) {
+            $pickTitles = (new Query())
+                ->select(['systitle', 'uuid'])
+                ->from($this->pickTable)
+                ->where(['uuid' => array_values(array_unique(array_filter(array_column($records, $c->pick))))])
+                ->indexBy('uuid')
+                ->column($this->db);
+        }
+
+        $rows = [];
+        foreach ($records as $r) {
+            $title = $c->title !== null ? $r[$c->title] : ($pickTitles[$r[$c->pick]] ?? '');
+            $rows[] = [
+                'uuid' => (string)$r['uuid'],
+                'title' => (string)$title,
+                'state' => (int)$r['state'],
+                'sort' => (int)$r[$c->sort],
+                'section' => $c->section !== null ? $this->emptyToNull($r[$c->section]) : null,
+                'subsection' => $c->subsection !== null ? $this->emptyToNull($r[$c->subsection]) : null,
+            ];
+        }
+
+        usort($rows, fn($a, $b) => [$a['sort'], $a['title']] <=> [$b['sort'], $b['title']]);
+
+        return $rows;
+    }
+
+    /**
+     * @param list<array> $rows already ordered by sort, title
+     */
+    private function buildSection(?string $value, string $label, array $rows, LinkedRecordsConfig $c): array
+    {
+        $groups = [];
+        foreach ($rows as $row) {
+            $groups[$row['subsection'] ?? ''][] = ['uuid' => $row['uuid'], 'title' => $row['title'], 'state' => $row['state'], 'sort' => $row['sort']];
+        }
+
+        // Rows arrive ordered by sort, so insertion order is the order of each group's lowest sort.
+        $ordered = [];
+        if (isset($groups[''])) {
+            $ordered[] = ['value' => null, 'rows' => $groups['']];
+            unset($groups['']);
+        }
+        foreach ($groups as $groupValue => $groupRows) {
+            $ordered[] = ['value' => (string)$groupValue, 'rows' => $groupRows];
+        }
+
+        return [
+            'value' => $value,
+            'label' => $label,
+            'collapsed' => count($rows) > $c->collapseOver,
+            'groups' => $ordered,
+        ];
+    }
+
+    private function maxSort(LinkedRecordsConfig $c, string $parentUuid, ?string $section, ?string $subsection): int
+    {
+        $query = (new Query())->from($this->childTable)->where([$c->foreignKey => $parentUuid]);
+        if ($c->section !== null) {
+            $query->andWhere($this->nullableCondition($c->section, $section));
+        }
+        if ($c->subsection !== null) {
+            $query->andWhere($this->nullableCondition($c->subsection, $subsection));
+        }
+
+        return (int)$query->max($c->sort, $this->db);
+    }
+
+    private function nullableCondition(string $column, ?string $value): array
+    {
+        $value = $this->emptyToNull($value);
+
+        return $value === null ? ['or', [$column => null], [$column => '']] : [$column => $value];
+    }
+
+    /**
+     * @param list<string> $childUuids
+     * @throws ForbiddenHttpException when any uuid is not a child of the parent
+     */
+    private function assertOwned(LinkedRecordsConfig $c, string $parentUuid, array $childUuids): void
+    {
+        $childUuids = array_values(array_unique($childUuids));
+        if ($childUuids === []) {
+            return;
+        }
+
+        $owned = (int)(new Query())->from($this->childTable)->where(['uuid' => $childUuids, $c->foreignKey => $parentUuid])->count('*', $this->db);
+        if ($owned !== count($childUuids)) {
+            throw new ForbiddenHttpException('Record does not belong to this parent.');
+        }
+    }
+
+    private function emptyToNull(mixed $value): ?string
+    {
+        return $value === null || $value === '' ? null : (string)$value;
+    }
+
+    /**
+     * v4 uuid, the same shape CrelishDynamicModel::GUIDv4() produces for new records.
+     */
+    private function uuid(): string
+    {
+        $data = random_bytes(16);
+        $data[6] = chr(ord($data[6]) & 0x0f | 0x40);
+        $data[8] = chr(ord($data[8]) & 0x3f | 0x80);
+
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
+    }
+}
