@@ -36,6 +36,34 @@ final class CloneHooks
     }
 }
 
+/** Column that json-encodes strings on insert, like Yii's MySQL JsonColumnSchema does */
+class EncodingColumn extends \yii\db\ColumnSchema
+{
+    public function dbTypecast($value)
+    {
+        return is_string($value) ? json_encode($value) : $value;
+    }
+}
+
+class EncodingSqliteSchema extends \yii\db\sqlite\Schema
+{
+    protected function loadTableSchema($name)
+    {
+        $table = parent::loadTableSchema($name);
+        foreach ($table?->columns ?? [] as $key => $column) {
+            if (strtolower($column->dbType) === 'json') {
+                $replacement = new EncodingColumn();
+                foreach (get_object_vars($column) as $prop => $value) {
+                    $replacement->$prop = $value;
+                }
+                $table->columns[$key] = $replacement;
+            }
+        }
+
+        return $table;
+    }
+}
+
 shortLinkApp();
 $db = Yii::$app->db;
 
@@ -125,5 +153,20 @@ $db->createCommand('DROP TABLE translation')->execute();
 $db->createCommand('DROP TABLE translation_meta')->execute();
 $r = $svc->run('edition', $config(['deep' => true, 'children' => $full['children']]), 'E1');
 check('works without translation tables', 3, $r->counts['sponsorlink']);
+
+echo "\njson columns stay byte-identical\n";
+$jdb = new \yii\db\Connection(['dsn' => 'sqlite::memory:', 'schemaMap' => ['sqlite' => EncodingSqliteSchema::class]]);
+$jdb->createCommand('CREATE TABLE edition (uuid varchar(36) PRIMARY KEY, event_days json, state integer)')->execute();
+$jdb->createCommand('CREATE TABLE sponsorlink (uuid varchar(36) PRIMARY KEY, edition varchar(36), meta json, state integer)')->execute();
+$jdb->createCommand('CREATE TABLE edition_person (id integer primary key autoincrement, edition varchar(36), extra json)')->execute();
+$doubleEncoded = json_encode(json_encode(['a' => 1, 'b' => 'x']));
+$jdb->createCommand('INSERT INTO edition (uuid, event_days, state) VALUES (:u, :j, 2)', [':u' => 'J1', ':j' => $doubleEncoded])->execute();
+$jdb->createCommand('INSERT INTO sponsorlink (uuid, edition, meta, state) VALUES (\'JL\', \'J1\', :j, 2)', [':j' => $doubleEncoded])->execute();
+$jdb->createCommand('INSERT INTO edition_person (edition, extra) VALUES (\'J1\', :j)', [':j' => $doubleEncoded])->execute();
+$jr = (new DeepClone($jdb, $tableFor))->run('edition', $config($full + []) , 'J1');
+$raw = fn(string $sql, array $p) => $jdb->createCommand($sql, $p)->queryScalar();
+check('parent json untouched', $doubleEncoded, $raw('SELECT event_days FROM edition WHERE uuid = :u', [':u' => $jr->newUuid]));
+check('child json untouched', $doubleEncoded, $raw('SELECT meta FROM sponsorlink WHERE edition = :u', [':u' => $jr->newUuid]));
+check('junction json untouched', $doubleEncoded, $raw('SELECT extra FROM edition_person WHERE edition = :u', [':u' => $jr->newUuid]));
 
 shortLinkDone();

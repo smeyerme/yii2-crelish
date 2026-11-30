@@ -123,7 +123,7 @@ class DeepClone
                 $copy[$column] = $now;
             }
         }
-        $this->db->createCommand()->insert($table, $copy)->execute();
+        $this->insert($table, $copy);
 
         return $copy;
     }
@@ -148,7 +148,7 @@ class DeepClone
                     $row[$key] = $this->uuid();
                 }
             }
-            $this->db->createCommand()->insert($table, $row)->execute();
+            $this->insert($table, $row);
         }
 
         return count($rows);
@@ -161,7 +161,7 @@ class DeepClone
             foreach ($rows as $row) {
                 $row['uuid'] = $this->uuid();
                 $row['source_model_uuid'] = $newUuid;
-                $this->db->createCommand()->insert('translation', $row)->execute();
+                $this->insert('translation', $row);
             }
         }
         if ($this->db->getTableSchema('translation_meta', true) !== null) {
@@ -169,9 +169,31 @@ class DeepClone
             foreach ($rows as $row) {
                 unset($row['id']);
                 $row['source_model_uuid'] = $newUuid;
-                $this->db->createCommand()->insert('translation_meta', $row)->execute();
+                $this->insert('translation_meta', $row);
             }
         }
+    }
+
+    /**
+     * Plain INSERT with bound values. Command::insert() typecasts through the
+     * column schema, which encodes JSON columns a second time (values read
+     * from the source are already JSON text); a copy must be byte-identical.
+     *
+     * @param array<string,mixed> $row
+     */
+    private function insert(string $table, array $row): void
+    {
+        $columns = [];
+        $params = [];
+        foreach (array_values($row) as $i => $value) {
+            $params[":p$i"] = $value;
+        }
+        foreach (array_keys($row) as $column) {
+            $columns[] = $this->db->quoteColumnName($column);
+        }
+        $sql = 'INSERT INTO ' . $this->db->quoteTableName($table)
+            . ' (' . implode(', ', $columns) . ') VALUES (' . implode(', ', array_keys($params)) . ')';
+        $this->db->createCommand($sql, $params)->execute();
     }
 
     private function uuid(): string
