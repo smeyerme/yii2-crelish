@@ -99,23 +99,31 @@
 				return;
 			}
 			$languages = $short !== false && $short !== $language ? [$language, $short] : [$language];
+			$fallback = self::fallbackLanguage($language);
+			if ($fallback !== null) {
+				$languages[] = $fallback;
+			}
 			$rows = $this->findTranslations($languages);
 			
-			// Per field: the language code row (en) is the base, the exact locale row (en-US) overlays it
+			// Per field: the fallback row (params contentFallbackLanguage) is the base, the language
+			// code row (fr) overlays it, the exact locale row (fr-CH) overlays that
 			$translationsByAttribute = [];
 			$exact = [];
+			$fallbackRows = [];
 			
 			foreach ($rows as $row) {
 				$attribute = $row['source_model_attribute'];
 				
 				if ($row['language'] === $language) {
 					$exact[$attribute] = $row['translation'];
+				} elseif ($row['language'] === $fallback) {
+					$fallbackRows[$attribute] = $row['translation'];
 				} else {
 					$translationsByAttribute[$attribute] = $row['translation'];
 				}
 			}
 			
-			$translationsByAttribute = array_replace($translationsByAttribute, $exact);
+			$translationsByAttribute = array_replace($fallbackRows, $translationsByAttribute, $exact);
 			
 			if (count($translationsByAttribute) > 0) {
 				foreach ($translationsByAttribute as $attribute => $translation) {
@@ -131,6 +139,25 @@
 					$this->swapped[$attribute] = ['original' => $original, 'translated' => $this->owner->{$attribute}];
 				}
 			}
+		}
+		
+		/**
+		 * The language whose translation fills a field the page language has none for:
+		 * params['crelish']['contentFallbackLanguage'] (e.g. 'en': a French visitor reads the
+		 * English text, not the German column). Null when unset, when it is the page language
+		 * itself, or when it is the default content language (the column already is that).
+		 */
+		private static function fallbackLanguage(string $language): ?string
+		{
+			$fallback = Yii::$app->params['crelish']['contentFallbackLanguage'] ?? null;
+			if (!is_string($fallback) || ($fallback = trim($fallback)) === '') {
+				return null;
+			}
+			$short = strtok($language, '-_');
+			if ($fallback === $language || $fallback === $short || CrelishBaseHelper::isDefaultContentLanguage($fallback)) {
+				return null;
+			}
+			return $fallback;
 		}
 		
 		private function findTranslations(array $languages): array
