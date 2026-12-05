@@ -431,12 +431,12 @@
             row.dataset.sessionId = session.session_id;
             row.innerHTML = `
             <td>${session.created_at_formatted}</td>
-            <td>${session.ip_address}</td>
+            <td>${escapeHtml(session.ip_address)}</td>
             <td>${session.duration_formatted || '-'}</td>
             <td>${session.total_pages || 0}</td>
             <td>${session.total_elements || 0}</td>
-            <td title="${session.first_url || ''}">
-                ${session.first_page_title || session.first_url || '-'}
+            <td title="${escapeHtml(session.first_url || '')}">
+                ${escapeHtml(session.first_page_title || session.first_url || '-')}
             </td>
             <td class="text-end">
                 <button class="btn btn-sm btn-outline-primary view-journey-btn" data-session-id="${session.session_id}">
@@ -619,6 +619,13 @@
     /**
      * Format duration in seconds to a human readable format
      */
+    // Text from the analytics tables goes into HTML strings below: escape it.
+    function escapeHtml(value) {
+        return String(value === null || value === undefined ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     function formatDuration(seconds) {
         if (seconds < 60) {
             return `${Math.round(seconds)}s`;

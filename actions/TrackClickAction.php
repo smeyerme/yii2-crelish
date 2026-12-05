@@ -90,6 +90,17 @@ class TrackClickAction extends Action
             Yii::$app->response->statusCode = 204; // No Content
         }
 
+        // The type is not covered by the token, so it is the visitor's text, and it is
+        // stored in analytics_element_views.element_type and shown on the analytics
+        // pages. Only a plain type name, as the application writes it (event, sponsor,
+        // job), is recorded: a letter, then letters, digits, '-' or '_', up to the
+        // column's 50 characters. Anything else would let a copied tracking link carry
+        // markup into the backoffice.
+        if (!self::isPlainType($type)) {
+            Yii::info('Click tracking: Rejected element type for UUID ' . ($uuid ?? '-'), 'analytics');
+            return $this->rejectRequest($isRedirectMode);
+        }
+
         // Validate required parameters
         if (empty($uuid) || empty($token)) {
             // Info, not warning: scanners call the endpoint without parameters; answered with 400.
@@ -147,6 +158,17 @@ class TrackClickAction extends Action
         }
 
         return Yii::$app->response;
+    }
+
+    /**
+     * Whether an element type is a plain name the analytics tables and pages can hold
+     *
+     * @param string $type Element type from the query
+     * @return bool
+     */
+    public static function isPlainType(string $type): bool
+    {
+        return preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,49}$/D', $type) === 1;
     }
 
     /**

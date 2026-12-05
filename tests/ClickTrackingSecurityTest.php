@@ -60,6 +60,21 @@ class ArraySession extends \yii\web\Session
 }
 
 /**
+ * Analytics stub that records what the action would store
+ */
+class RecordingAnalytics extends \yii\base\Component
+{
+    public bool $enabled = true;
+    public array $calls = [];
+
+    public function trackElementView($elementUuid, $elementType, $pageUuid, $type = null): bool
+    {
+        $this->calls[] = [$elementUuid, $elementType, $type];
+        return true;
+    }
+}
+
+/**
  * Build a fresh application so each case starts from clean request state
  */
 function makeApp(?string $secret = TEST_SECRET): void
@@ -74,6 +89,7 @@ function makeApp(?string $secret = TEST_SECRET): void
                 'scriptFile' => __FILE__,
             ],
             'session' => ['class' => ArraySession::class],
+            'crelishAnalytics' => ['class' => RecordingAnalytics::class],
         ],
     ]);
 }
@@ -387,6 +403,37 @@ for ($i = 0; $i < 11; $i++) {
     $lastStatus = (new TrackClickAction('click', $controller))->run()->statusCode;
 }
 check('rate limit blocks the 11th click', 400, $lastStatus);
+
+// The element type is not signed, so it is visitor text bound for the analytics
+// pages: only plain type names are recorded (stored XSS via a copied link, 12/2026).
+echo "\nElement type\n";
+makeApp();
+$pingToken = CrelishBaseHelper::generateClickToken(UUID, null);
+[$status] = callAction(['uuid' => UUID, 'type' => 'sponsor', 'token' => $pingToken]);
+check('plain type is recorded (status)', 204, $status);
+check('plain type is recorded (row)', [[UUID, 'sponsor', 'click']], Yii::$app->crelishAnalytics->calls);
+
+[$status] = callAction(['uuid' => UUID, 'type' => '<img src=x onerror=alert(1)>', 'token' => $pingToken]);
+check('markup type is answered quietly in ping mode', 204, $status);
+check('markup type is not recorded', [], Yii::$app->crelishAnalytics->calls);
+
+makeApp();
+$redirectToken = CrelishBaseHelper::generateClickToken(UUID, GOOD_URL);
+[$status, $location] = callAction(['uuid' => UUID, 'type' => '"><script>x</script>', 'token' => $redirectToken, 'redirect' => GOOD_URL]);
+check('markup type does not redirect (status)', 400, $status);
+check('markup type does not redirect (no location)', null, $location);
+check('markup type is not recorded in redirect mode', [], Yii::$app->crelishAnalytics->calls);
+
+[$status] = callAction(['uuid' => UUID, 'type' => str_repeat('a', 51), 'token' => $pingToken]);
+check('type longer than the column is not recorded', [], Yii::$app->crelishAnalytics->calls);
+
+[$status] = callAction(['uuid' => UUID, 'token' => $pingToken]);
+check('missing type is recorded as link', [[UUID, 'link', 'click']], Yii::$app->crelishAnalytics->calls);
+
+foreach (['event' => true, 'job-ad' => true, 'x_1' => true, str_repeat('a', 50) => true,
+          '' => false, '1abc' => false, 'a b' => false, "event\n" => false, 'a<b' => false] as $type => $ok) {
+    check('isPlainType(' . json_encode((string)$type) . ')', $ok, TrackClickAction::isPlainType((string)$type));
+}
 
 echo "\n$passed passed, $failures failed\n";
 exit($failures === 0 ? 0 : 1);

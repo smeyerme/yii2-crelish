@@ -51,6 +51,13 @@ class DownloadAction extends Action
     // Track the download using the existing analytics component
     $this->trackDownload($asset);
 
+    // Sending the file takes as long as the visitor's connection does. Holding the
+    // PHP session lock that long would make their next page wait for the download
+    // to finish, so the session is written and released before the first byte.
+    if (Yii::$app->has('session', true) && Yii::$app->session->getIsActive()) {
+      Yii::$app->session->close();
+    }
+
     // Clear any output buffers
     while (ob_get_level()) {
       ob_end_clean();

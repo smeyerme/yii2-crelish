@@ -156,6 +156,13 @@ var topPagesUrl = '$topPagesUrl';
 var topElementsUrl = '$topElementsUrl';
 var exportPageViewsBaseUrl = '$exportPageViewsUrl';
 var exportElementsBaseUrl = '$exportElementsUrl';
+
+// Text from the analytics tables goes into HTML strings below: escape it.
+function escapeHtml(value) {
+    return String(value === null || value === undefined ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
 var exportSessionsBaseUrl = '$exportSessionsUrl';
 
 // Translation variables
@@ -378,9 +385,9 @@ function loadTopPages() {
             } else {
                 data.forEach(function(page) {
                     html += '<tr>';
-                    html += '<td>' + (page.title || page.url) + '</td>';
-                    html += '<td>' + page.page_type + '</td>';
-                    html += '<td>' + page.views + '</td>';
+                    html += '<td>' + escapeHtml(page.title || page.url) + '</td>';
+                    html += '<td>' + escapeHtml(page.page_type) + '</td>';
+                    html += '<td>' + escapeHtml(page.views) + '</td>';
                     html += '</tr>';
                 });
             }
@@ -440,20 +447,20 @@ function loadTopElements() {
             } else {
                 data.forEach(function(element) {
                     html += '<tr>';
-                    html += '<td>' + (element.title || element.element_uuid) + '</td>';
-                    html += '<td>' + element.element_type + '</td>';
+                    html += '<td>' + escapeHtml(element.title || element.element_uuid) + '</td>';
+                    html += '<td>' + escapeHtml(element.element_type) + '</td>';
                     
                     // Add file type column for downloads
                     if (elementType === 'download') {
-                        html += '<td>' + (element.file_type || 'Unknown') + '</td>';
+                        html += '<td>' + escapeHtml(element.file_type || 'Unknown') + '</td>';
                     }
                     
                     // Add view type column if showing all types
                     if (elementType === '') {
-                        html += '<td>' + (element.view_type || 'view') + '</td>';
+                        html += '<td>' + escapeHtml(element.view_type || 'view') + '</td>';
                     }
                     
-                    html += '<td>' + element.views + '</td>';
+                    html += '<td>' + escapeHtml(element.views) + '</td>';
                     html += '</tr>';
                 });
             }
