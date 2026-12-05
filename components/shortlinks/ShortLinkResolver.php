@@ -2,6 +2,7 @@
 
 namespace giantbits\crelish\components\shortlinks;
 
+use giantbits\crelish\components\BrowserLanguage;
 use giantbits\crelish\components\ContentUrlResolver;
 use giantbits\crelish\models\ShortLink;
 use Yii;
@@ -88,42 +89,12 @@ class ShortLinkResolver
 
     $supported = Yii::$app->params['crelish']['languages'] ?? [];
 
-    foreach (self::acceptedLanguages($acceptLanguage) as $code) {
+    foreach (BrowserLanguage::codes($acceptLanguage) as $code) {
       if (in_array($code, $supported, true)) {
         return $code;
       }
     }
 
     return substr(Yii::$app->language, 0, 2);
-  }
-
-  /**
-   * @return string[] two-letter codes from an Accept-Language header, best first
-   */
-  private static function acceptedLanguages(?string $header): array
-  {
-    $weighted = [];
-
-    foreach (explode(',', (string)$header) as $index => $part) {
-      $pieces = explode(';', trim($part));
-      $code = strtolower(substr(trim($pieces[0]), 0, 2));
-
-      if (!preg_match('/^[a-z]{2}$/', $code)) {
-        continue;
-      }
-
-      $quality = 1.0;
-      foreach (array_slice($pieces, 1) as $parameter) {
-        if (preg_match('/^\s*q=([0-9.]+)\s*$/', $parameter, $matches)) {
-          $quality = (float)$matches[1];
-        }
-      }
-
-      $weighted[] = [$code, $quality, $index];
-    }
-
-    usort($weighted, static fn(array $a, array $b) => [$b[1], $a[2]] <=> [$a[1], $b[2]]);
-
-    return array_values(array_unique(array_column($weighted, 0)));
   }
 }

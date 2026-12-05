@@ -37,6 +37,10 @@ class CrelishBaseUrlRule implements UrlRuleInterface
         if (count($pathInfoParts) > 1) {
           $langFreePath = $pathInfoParts[1];
         }
+        // The language last visited is where "/" leads next time (only with browserLanguage on).
+        if (self::isOffered($langCode) && ($request->isGet || $request->isHead)) {
+          BrowserLanguage::remember($langCode);
+        }
       }
     }
 
@@ -46,6 +50,12 @@ class CrelishBaseUrlRule implements UrlRuleInterface
         $defaultLang = \Yii::$app->language;
         if (preg_match('/([a-z]{2})-[A-Z]{2}/', $defaultLang, $sub)) {
           $defaultLang = $sub[1];
+        }
+        // Sites with params.crelish.browserLanguage open "/" in the visitor's language (BrowserLanguage).
+        if (BrowserLanguage::config() !== null) {
+          $defaultLang = BrowserLanguage::forRequest(self::offeredLanguages(), $defaultLang);
+          header('Vary: Accept-Language, Cookie');
+          header('Cache-Control: private, no-cache');
         }
         header('Location: /' . $defaultLang);
         die();
@@ -98,8 +108,15 @@ class CrelishBaseUrlRule implements UrlRuleInterface
    */
   private static function isOffered(string $langCode): bool
   {
-    $languages = \Yii::$app->params['crelish']['languages'] ?? \Yii::$app->params['languages'] ?? [];
+    $languages = self::offeredLanguages();
     return empty($languages) || in_array($langCode, $languages, true);
+  }
+
+  /** @return string[] the site's languages; empty means any. */
+  private static function offeredLanguages(): array
+  {
+    $languages = \Yii::$app->params['crelish']['languages'] ?? \Yii::$app->params['languages'] ?? [];
+    return is_array($languages) ? array_values($languages) : [];
   }
 
   public function createUrl($manager, $route, $params): bool|string

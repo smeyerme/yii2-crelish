@@ -381,6 +381,13 @@ class CrelishCanonicalHelper extends Component
         $defaultUrl = CrelishBaseHelper::urlFromSlug($slug, $canonicalParams, $defaultLangCode, true);
       }
 
+      // With browserLanguage on, the bare address "/" picks the visitor's language itself:
+      // the home page's x-default is that address (Google's advice for such start pages).
+      if ($currentPath === '' && \giantbits\crelish\components\BrowserLanguage::config() !== null) {
+        $base = isset($defaultLanguage['domain']) ? rtrim($defaultLanguage['domain'], '/') : rtrim($request->hostInfo, '/');
+        $defaultUrl = $base . '/';
+      }
+
       $view->registerLinkTag([
         'rel' => 'alternate',
         'hreflang' => 'x-default',
