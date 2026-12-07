@@ -43,6 +43,18 @@
 				{{ form.field(model, 'systitle') | raw }}
 				{{ form.field(model, 'state').dropdownlist({0:'Offline',1:'Draft',2:'Published',3:'Archived'}) | raw }}
 				{{ form.field(model, 'src', { 'inputOptions': { 'class': 'form-control disabled', 'disabled': 'disabled'}}) | raw }}
+				{% if model.fileName is not empty %}
+					{# The file's full web address, to paste into an email or another site. #}
+					<div class="form-group mb-3">
+						<label class="control-label" for="asset-public-link">{{ t('app', 'Link') }}</label>
+						<div class="input-group">
+							<input type="text" id="asset-public-link" class="form-control" readonly
+								value="{{ app.request.hostInfo ~ chelper.getAssetUrl(model.pathName, model.fileName) }}">
+							<button type="button" class="btn btn-outline-secondary" id="asset-public-link-copy"
+								data-done="{{ t('app', 'Copied') }}">{{ t('app', 'Copy') }}</button>
+						</div>
+					</div>
+				{% endif %}
 				{{ form.field(model, 'src_remote', { 'inputOptions': { 'class': 'form-control'}}) | raw }}
 				{{ form.field(model, 'description', {'options': {'style': 'margin-bottom: 0px;' }}).textarea({'rows':6 }) | raw }}
 				{% if model.hasAttribute('copyright') %}
@@ -86,6 +98,29 @@
 
 <script>
   $('.colorspawn').css('border-bottom', '4px solid {{ colormain_hex }}');
+
+  (function () {
+    var input = document.getElementById('asset-public-link');
+    var button = document.getElementById('asset-public-link-copy');
+    if (!input || !button) {
+      return;
+    }
+    input.addEventListener('focus', function () { input.select(); });
+    button.addEventListener('click', function () {
+      var label = button.textContent;
+      var done = function () {
+        button.textContent = button.dataset.done;
+        setTimeout(function () { button.textContent = label; }, 2000);
+      };
+      input.select();
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(input.value).then(done, function () { document.execCommand('copy'); done(); });
+      } else {
+        document.execCommand('copy');
+        done();
+      }
+    });
+  })();
 </script>
 
 <span class="badge text-bg-secondary">{{ model.uuid }} : {{ model.ctype }}</span>
