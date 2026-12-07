@@ -7,6 +7,7 @@
   use giantbits\crelish\components\CrelishDataManager;
   use giantbits\crelish\components\CrelishGlobals;
 	use giantbits\crelish\components\CrelishUser;
+	use giantbits\crelish\components\CrelishPasswordLink;
 	use giantbits\crelish\components\CrelishDynamicModel;
 	use PhpOffice\PhpSpreadsheet\Spreadsheet;
 	use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -114,6 +115,114 @@
 				'uuid' => $this->uuid,
 				'setupMessage' => $setupMessage,
 			]);
+		}
+
+		public function beforeAction($action)
+		{
+			if (in_array($action->id, ['login', 'forgot', 'reset'], true)) {
+				$this->useBrowserLanguage();
+			}
+
+			return parent::beforeAction($action);
+		}
+
+		/**
+		 * Signed-out pages follow the browser's language when no admin UI language was
+		 * chosen on this browser yet (cookie crelish_admin_lang, applied in init()): an
+		 * invited French editor sees the password page in French.
+		 */
+		private function useBrowserLanguage(): void
+		{
+			$request = \Yii::$app->request;
+			$allowed = \Yii::$app->params['crelish']['languages'] ?? [];
+			if (empty($allowed) || $request->cookies->getValue('crelish_admin_lang') || $request->getAcceptableLanguages() === []) {
+				return;
+			}
+			\Yii::$app->language = $request->getPreferredLanguage($allowed);
+		}
+
+		/**
+		 * "Forgot password?": mails a one-time link to an active CMS account. The answer is
+		 * the same whether or not the address has an account.
+		 */
+		public function actionForgot()
+		{
+			$this->layout = 'simple.twig';
+			$email = '';
+			$sent = false;
+
+			if (\Yii::$app->request->isPost) {
+				$email = \Yii::$app->request->post('email');
+				CrelishPasswordLink::requestReset($email, \Yii::$app->request->userIP);
+				$sent = true;
+			}
+
+			return $this->render('login.twig', [
+				'mode' => 'forgot',
+				'model' => null,
+				'sent' => $sent,
+				'email' => is_string($email) ? $email : '',
+			]);
+		}
+
+		/**
+		 * Sets the password through a reset or invitation link (?token=…).
+		 */
+		public function actionReset()
+		{
+			$this->layout = 'simple.twig';
+			// the token is in the address: keep it out of Referer headers
+			\Yii::$app->response->headers->set('Referrer-Policy', 'no-referrer');
+			$token = \Yii::$app->request->get('token');
+			$token = is_string($token) ? $token : '';
+			$link = CrelishPasswordLink::find($token);
+			$errors = [];
+
+			if ($link !== null && \Yii::$app->request->isPost) {
+				$result = CrelishPasswordLink::setPassword($token, \Yii::$app->request->post('password'), \Yii::$app->request->post('password_repeat'));
+				if ($result === true) {
+					\Yii::$app->session->setFlash('password-set', \Yii::t('crelish', 'Your password is set. You can sign in now.'));
+					return $this->redirect(Url::to(['/crelish/user/login']));
+				}
+				$errors = $result;
+				$link = CrelishPasswordLink::find($token);
+			}
+
+			return $this->render('login.twig', [
+				'mode' => 'reset',
+				'model' => null,
+				'link' => $link,
+				'errors' => $errors,
+				'minLength' => CrelishPasswordLink::MIN_PASSWORD_LENGTH,
+			]);
+		}
+
+		/**
+		 * Invitation link for an account (POST uuid), to copy into one's own mail. JSON.
+		 */
+		public function actionPasswordLink()
+		{
+			\Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
+			if (!\Yii::$app->request->isPost) {
+				throw new \yii\web\MethodNotAllowedHttpException();
+			}
+			$uuid = \Yii::$app->request->post('uuid');
+			$uuid = is_string($uuid) ? $uuid : '';
+
+			if (!CrelishPasswordLink::mayInvite($uuid)) {
+				\Yii::$app->response->statusCode = 403;
+				return ['error' => \Yii::t('crelish', 'You do not have access to this page.')];
+			}
+			$url = CrelishPasswordLink::invite($uuid, (string)\Yii::$app->user->id);
+			if ($url === null) {
+				\Yii::$app->response->statusCode = 422;
+				return ['error' => \Yii::t('crelish', 'Only accounts that are online and have a CMS role can get a link. Set both and save first.')];
+			}
+
+			return [
+				'url' => $url,
+				'validUntil' => \Yii::t('crelish', 'Valid until {date}', ['date' => \Yii::$app->formatter->asDatetime(time() + CrelishPasswordLink::INVITE_TTL, 'short')]),
+			];
 		}
 
 		/**
@@ -498,7 +607,8 @@
 			return $this->render('update.twig', [
 				'content' => $content,
 				'ctype' => 'user',
-				'uuid' => $this->uuid
+				'uuid' => $this->uuid,
+				'canInvite' => is_string($this->uuid) && $this->uuid !== '' && CrelishPasswordLink::mayInvite($this->uuid),
 			]);
 		}
 		

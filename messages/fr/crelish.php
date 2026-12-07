@@ -1,0 +1,42 @@
+<?php
+/**
+ * Crelish texts in French that must not depend on the runtime machine translation:
+ * password links and role notices (0.30.31, 0.30.32). Project files in @app/messages override them.
+ */
+return [
+  'Hello' => 'Bonjour',
+  'Someone, probably you, asked for a new password for your account on {site}. Open this link to choose one. It works once and for one hour:' => 'Quelqu’un, probablement vous, a demandé un nouveau mot de passe pour votre compte sur {site}. Ouvrez ce lien pour le choisir. Il fonctionne une seule fois et pendant une heure :',
+  'If you did not ask for this, ignore this email. Your password stays as it is.' => 'Si vous n’avez rien demandé, ignorez cet e-mail. Votre mot de passe reste inchangé.',
+  'Reset your password' => 'Réinitialiser votre mot de passe',
+  'This link is no longer valid.' => 'Ce lien n’est plus valable.',
+  'Use at least {n} characters.' => 'Utilisez au moins {n} caractères.',
+  'The two passwords do not match.' => 'Les deux mots de passe ne correspondent pas.',
+  'Forgot password?' => 'Mot de passe oublié ?',
+  'Enter the email address of your account. We will send you a link to choose a new password.' => 'Saisissez l’adresse e-mail de votre compte. Nous vous enverrons un lien pour choisir un nouveau mot de passe.',
+  'Send link' => 'Envoyer le lien',
+  'If an account with this address exists, we have sent a link to it. It works for one hour. Please also look in your spam folder.' => 'Si un compte existe avec cette adresse, nous y avons envoyé un lien. Il est valable une heure. Pensez à regarder aussi dans votre dossier de courrier indésirable.',
+  'Back to sign in' => 'Retour à la connexion',
+  'Choose your password' => 'Choisir votre mot de passe',
+  'Welcome! Choose the password for your account.' => 'Bienvenue ! Choisissez le mot de passe de votre compte.',
+  'Choose a new password for your account.' => 'Choisissez un nouveau mot de passe pour votre compte.',
+  'New password' => 'Nouveau mot de passe',
+  'Repeat the password' => 'Répétez le mot de passe',
+  'At least {n} characters.' => 'Au moins {n} caractères.',
+  'Save password' => 'Enregistrer le mot de passe',
+  'This link has expired or was already used.' => 'Ce lien a expiré ou a déjà été utilisé.',
+  'Request a new link' => 'Demander un nouveau lien',
+  'Your password is set. You can sign in now.' => 'Votre mot de passe est enregistré. Vous pouvez maintenant vous connecter.',
+  'Invitation link' => 'Lien d’invitation',
+  'Creates a link with which this person sets their password. It works once and for 7 days; a new link replaces the previous one. Nothing is sent: copy the link into your own email.' => 'Crée un lien avec lequel cette personne choisit son mot de passe. Il fonctionne une seule fois et pendant 7 jours ; un nouveau lien remplace le précédent. Rien n’est envoyé : copiez le lien dans votre propre e-mail.',
+  'Create link' => 'Créer le lien',
+  'Copy' => 'Copier',
+  'Copied' => 'Copié',
+  'Valid until {date}' => 'Valable jusqu’au {date}',
+  'Only accounts that are online and have a CMS role can get a link. Set both and save first.' => 'Seuls les comptes en ligne et dotés d’un rôle CMS peuvent recevoir un lien. Réglez les deux, puis enregistrez.',
+  'You do not have access to this page.' => 'Votre rôle ne donne pas accès à cette page.',
+  'You cannot give a role above your own.' => 'Vous ne pouvez pas attribuer un rôle supérieur au vôtre.',
+  'Enter your credentials to continue' => 'Connectez-vous pour continuer',
+  'Sign In' => 'Se connecter',
+  'Email' => 'E-mail',
+  'Password' => 'Mot de passe',
+];

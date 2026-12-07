@@ -1,4 +1,69 @@
 <div class="u-letter-box-large">
   {{ content | raw }}
 </div>
+{% if canInvite ?? false %}
+  {# Invitation link (CrelishPasswordLink): made here, copied into the editor's own mail; nothing is sent. #}
+  <div class="card mt-3 password-link-card" id="password-link"
+       data-url="{{ url('crelish/user/password-link') }}"
+       data-uuid="{{ uuid }}"
+       data-csrf-param="{{ app.request.csrfParam }}"
+       data-csrf-token="{{ app.request.csrfToken }}">
+    <div class="card-header">{{ t('crelish', 'Invitation link') }}</div>
+    <div class="card-body">
+      <p class="mb-3">{{ t('crelish', 'Creates a link with which this person sets their password. It works once and for 7 days; a new link replaces the previous one. Nothing is sent: copy the link into your own email.') }}</p>
+      <button type="button" class="btn btn-outline-secondary" id="password-link-create">{{ t('crelish', 'Create link') }}</button>
+      <div class="input-group mt-3 d-none" id="password-link-result">
+        <input type="text" class="form-control" id="password-link-url" readonly aria-label="{{ t('crelish', 'Invitation link') }}">
+        <button type="button" class="btn btn-outline-secondary" id="password-link-copy" data-done="{{ t('crelish', 'Copied') }}">{{ t('crelish', 'Copy') }}</button>
+      </div>
+      <p class="form-text mt-2 mb-0" id="password-link-info" aria-live="polite"></p>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var card = document.getElementById('password-link');
+      var create = document.getElementById('password-link-create');
+      var result = document.getElementById('password-link-result');
+      var input = document.getElementById('password-link-url');
+      var copy = document.getElementById('password-link-copy');
+      var info = document.getElementById('password-link-info');
+      create.addEventListener('click', function () {
+        var body = new FormData();
+        body.append('uuid', card.dataset.uuid);
+        body.append(card.dataset.csrfParam, card.dataset.csrfToken);
+        create.disabled = true;
+        fetch(card.dataset.url, { method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+          .then(function (response) { return response.json(); })
+          .then(function (data) {
+            if (data.url) {
+              input.value = data.url;
+              result.classList.remove('d-none');
+              info.textContent = data.validUntil;
+              input.focus();
+            } else {
+              result.classList.add('d-none');
+              info.textContent = data.error || '';
+            }
+          })
+          .catch(function () { info.textContent = ''; })
+          .then(function () { create.disabled = false; });
+      });
+      input.addEventListener('focus', function () { input.select(); });
+      copy.addEventListener('click', function () {
+        var label = copy.textContent;
+        var done = function () {
+          copy.textContent = copy.dataset.done;
+          setTimeout(function () { copy.textContent = label; }, 2000);
+        };
+        input.select();
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(input.value).then(done, function () { document.execCommand('copy'); done(); });
+        } else {
+          document.execCommand('copy');
+          done();
+        }
+      });
+    })();
+  </script>
+{% endif %}
 <span class="badge text-bg-secondary">{{ uuid }} : {{ ctype }}</span>

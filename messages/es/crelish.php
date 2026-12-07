@@ -1,0 +1,42 @@
+<?php
+/**
+ * Crelish texts in Spanish that must not depend on the runtime machine translation:
+ * password links and role notices (0.30.31, 0.30.32). Project files in @app/messages override them.
+ */
+return [
+  'Hello' => 'Hola',
+  'Someone, probably you, asked for a new password for your account on {site}. Open this link to choose one. It works once and for one hour:' => 'Alguien, probablemente usted, ha solicitado una nueva contraseña para su cuenta en {site}. Abra este enlace para elegirla. Funciona una sola vez y durante una hora:',
+  'If you did not ask for this, ignore this email. Your password stays as it is.' => 'Si no lo ha solicitado, ignore este correo. Su contraseña no cambia.',
+  'Reset your password' => 'Restablecer su contraseña',
+  'This link is no longer valid.' => 'Este enlace ya no es válido.',
+  'Use at least {n} characters.' => 'Use al menos {n} caracteres.',
+  'The two passwords do not match.' => 'Las dos contraseñas no coinciden.',
+  'Forgot password?' => '¿Ha olvidado su contraseña?',
+  'Enter the email address of your account. We will send you a link to choose a new password.' => 'Introduzca la dirección de correo electrónico de su cuenta. Le enviaremos un enlace para elegir una nueva contraseña.',
+  'Send link' => 'Enviar enlace',
+  'If an account with this address exists, we have sent a link to it. It works for one hour. Please also look in your spam folder.' => 'Si existe una cuenta con esta dirección, le hemos enviado un enlace. Es válido durante una hora. Revise también su carpeta de correo no deseado.',
+  'Back to sign in' => 'Volver al inicio de sesión',
+  'Choose your password' => 'Elegir su contraseña',
+  'Welcome! Choose the password for your account.' => 'Le damos la bienvenida. Elija la contraseña de su cuenta.',
+  'Choose a new password for your account.' => 'Elija una nueva contraseña para su cuenta.',
+  'New password' => 'Nueva contraseña',
+  'Repeat the password' => 'Repita la contraseña',
+  'At least {n} characters.' => 'Al menos {n} caracteres.',
+  'Save password' => 'Guardar contraseña',
+  'This link has expired or was already used.' => 'Este enlace ha caducado o ya se ha utilizado.',
+  'Request a new link' => 'Solicitar un nuevo enlace',
+  'Your password is set. You can sign in now.' => 'Su contraseña está guardada. Ya puede iniciar sesión.',
+  'Invitation link' => 'Enlace de invitación',
+  'Creates a link with which this person sets their password. It works once and for 7 days; a new link replaces the previous one. Nothing is sent: copy the link into your own email.' => 'Crea un enlace con el que esta persona elige su contraseña. Funciona una sola vez y durante 7 días; un enlace nuevo sustituye al anterior. No se envía nada: copie el enlace en su propio correo.',
+  'Create link' => 'Crear enlace',
+  'Copy' => 'Copiar',
+  'Copied' => 'Copiado',
+  'Valid until {date}' => 'Válido hasta {date}',
+  'Only accounts that are online and have a CMS role can get a link. Set both and save first.' => 'Solo las cuentas en línea y con un rol de CMS pueden recibir un enlace. Configure ambas cosas y guarde primero.',
+  'You do not have access to this page.' => 'Su rol no da acceso a esta página.',
+  'You cannot give a role above your own.' => 'No puede asignar un rol superior al suyo.',
+  'Enter your credentials to continue' => 'Inicie sesión para continuar',
+  'Sign In' => 'Iniciar sesión',
+  'Email' => 'Correo electrónico',
+  'Password' => 'Contraseña',
+];

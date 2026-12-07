@@ -183,6 +183,8 @@ $public = [
     'asset download' => [\giantbits\crelish\controllers\AssetController::class, 'asset', 'download'],
     'user login' => [\giantbits\crelish\controllers\UserController::class, 'user', 'login'],
     'user logout' => [\giantbits\crelish\controllers\UserController::class, 'user', 'logout'],
+    'user forgot' => [\giantbits\crelish\controllers\UserController::class, 'user', 'forgot'],
+    'user reset' => [\giantbits\crelish\controllers\UserController::class, 'user', 'reset'],
     'track click' => [\giantbits\crelish\controllers\TrackController::class, 'track', 'click'],
 ];
 foreach ($public as $name => [$class, $id, $actionId]) {
@@ -191,10 +193,19 @@ foreach ($public as $name => [$class, $id, $actionId]) {
     check("guest: $name runs", true, $result);
     check("guest: $name is not redirected", 200, $status);
 }
+accessApp(null, ['HTTP_ACCEPT_LANGUAGE' => 'fr-CH,fr;q=0.9,en;q=0.5'], ['languages' => ['de', 'en', 'fr', 'es']]);
+runGuard(\giantbits\crelish\controllers\UserController::class, 'user', 'reset');
+check('signed out: the password page follows the browser language', 'fr', Yii::$app->language);
+accessApp(null, ['HTTP_ACCEPT_LANGUAGE' => 'ja'], ['languages' => ['de', 'en', 'fr', 'es']]);
+runGuard(\giantbits\crelish\controllers\UserController::class, 'user', 'forgot');
+check('signed out: an unknown browser language gets the first CMS language', 'de', Yii::$app->language);
+accessApp(null, ['HTTP_ACCEPT_LANGUAGE' => 'fr'], ['languages' => ['de', 'en', 'fr', 'es']]);
+runGuard(\giantbits\crelish\controllers\PageController::class, 'page', 'index');
+check('signed out: other pages keep the default language', 'de', Yii::$app->language);
 accessApp(1);
 [$result] = runGuard(\giantbits\crelish\controllers\UserController::class, 'user', 'logout');
 check('role 1: user logout runs', true, $result);
-check('public routes are listed in one place', ['user/login', 'user/logout', 'asset/glide', 'asset/download', 'track/click'], array_keys(CrelishAccess::PUBLIC_ROUTES));
+check('public routes are listed in one place', ['user/login', 'user/logout', 'user/forgot', 'user/reset', 'asset/glide', 'asset/download', 'track/click'], array_keys(CrelishAccess::PUBLIC_ROUTES));
 
 echo "\nPublic media never ask for the identity (no session, no session lock)\n";
 // Asking for the identity (isGuest, getIdentity) starts the PHP session. File
@@ -653,6 +664,10 @@ check('editor: a remembered ctype does not lock the dashboard', true, $result);
 check('editor: nor the pages', true, $result);
 [$result] = editorGuard(5, [\giantbits\crelish\controllers\ContentController::class, 'content', 'update'], ['ctype' => 'user']);
 check('editor: on the content form it still counts', false, $result);
+[$result] = editorGuard(7, [\giantbits\crelish\controllers\UserController::class, 'user', 'password-link']);
+check('editor: Kernteam reaches the invitation link endpoint', true, $result);
+[$result] = editorGuard(5, [\giantbits\crelish\controllers\UserController::class, 'user', 'password-link']);
+check('editor: Redaktion does not', false, $result);
 accessApp(5, [], EDITOR_ACCESS);
 Yii::$app->session->set('ctype', 'user');
 Yii::$app->request->setQueryParams(['ctype' => 'user']);

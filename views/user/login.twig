@@ -90,13 +90,58 @@
   <div class="form-section">
     <div class="header">
       <img src="{{ crelishBundle.baseUrl }}/img/Crelish-Logo-Light.svg" border="0" width="180" />
-      <p>{{ t('crelish', 'Enter your credentials to continue') }}</p>
+      {# One page for sign in, "forgot password?" and setting a password through a link (mode). #}
+      {% set mode = mode ?? 'login' %}
+      <p>{% if mode == 'forgot' %}{{ t('crelish', 'Forgot password?') }}{% elseif mode == 'reset' %}{{ t('crelish', 'Choose your password') }}{% else %}{{ t('crelish', 'Enter your credentials to continue') }}{% endif %}</p>
     </div>
 
     {% if setupMessage is defined and setupMessage %}
       <div class="alert alert-warning" role="alert">{{ setupMessage }}</div>
     {% endif %}
 
+    {% if mode == 'forgot' %}
+      <p class="auth-intro">{{ t('crelish', 'Enter the email address of your account. We will send you a link to choose a new password.') }}</p>
+      {% if sent %}
+        <div class="auth-notice" role="status">{{ t('crelish', 'If an account with this address exists, we have sent a link to it. It works for one hour. Please also look in your spam folder.') }}</div>
+      {% else %}
+        <form method="post" action="{{ url('crelish/user/forgot') }}">
+          <input type="hidden" name="{{ app.request.csrfParam }}" value="{{ app.request.csrfToken }}">
+          <div class="form-group">
+            <input type="email" name="email" class="c-field" required autocomplete="username" placeholder="{{ t('crelish', 'Email') }}" aria-label="{{ t('crelish', 'Email') }}" value="{{ email }}">
+          </div>
+          <button type="submit">{{ t('crelish', 'Send link') }}</button>
+        </form>
+      {% endif %}
+      <p class="forgot-password"><a href="{{ url('crelish/user/login') }}">{{ t('crelish', 'Back to sign in') }}</a></p>
+    {% elseif mode == 'reset' %}
+      {% if link %}
+        <p class="auth-intro">{{ link.purpose == 'invite' ? t('crelish', 'Welcome! Choose the password for your account.') : t('crelish', 'Choose a new password for your account.') }}</p>
+        {% if errors %}
+          <div class="error-summary" role="alert">{% for error in errors %}<p>{{ error }}</p>{% endfor %}</div>
+        {% endif %}
+        <form method="post" action="">
+          <input type="hidden" name="{{ app.request.csrfParam }}" value="{{ app.request.csrfToken }}">
+          <div class="form-group">
+            {# the account, for the password manager; not sent back #}
+            <input type="email" class="c-field" value="{{ link.email }}" autocomplete="username" readonly aria-label="{{ t('crelish', 'Email') }}">
+          </div>
+          <div class="form-group">
+            <input type="password" name="password" class="c-field" required minlength="{{ minLength }}" autocomplete="new-password" placeholder="{{ t('crelish', 'New password') }}" aria-label="{{ t('crelish', 'New password') }}" aria-describedby="password-hint">
+            <p class="auth-hint" id="password-hint">{{ t('crelish', 'At least {n} characters.', {'n': minLength}) }}</p>
+          </div>
+          <div class="form-group">
+            <input type="password" name="password_repeat" class="c-field" required minlength="{{ minLength }}" autocomplete="new-password" placeholder="{{ t('crelish', 'Repeat the password') }}" aria-label="{{ t('crelish', 'Repeat the password') }}">
+          </div>
+          <button type="submit">{{ t('crelish', 'Save password') }}</button>
+        </form>
+      {% else %}
+        <div class="error-summary" role="alert">{{ t('crelish', 'This link has expired or was already used.') }}</div>
+        <p class="forgot-password"><a href="{{ url('crelish/user/forgot') }}">{{ t('crelish', 'Request a new link') }}</a></p>
+      {% endif %}
+    {% else %}
+    {% if app.session.hasFlash('password-set') %}
+      <div class="auth-notice" role="status">{{ app.session.getFlash('password-set') }}</div>
+    {% endif %}
     {% set form = active_form_begin({
       'id': 'login'
     }) %}
@@ -104,14 +149,16 @@
       {{ form.errorSummary(model) | raw }}
 
       <div class="form-group">
-        {{ form.field(model, 'email', {'errorOptions':{'class':'help hidden'}, 'options':{'class':'gradient-box'}, 'inputOptions':{'class':'c-field', 'placeholder':'Email'}}).label(false) | raw }}
+        {{ form.field(model, 'email', {'errorOptions':{'class':'help hidden'}, 'options':{'class':'gradient-box'}, 'inputOptions':{'class':'c-field', 'placeholder':t('crelish', 'Email'), 'aria-label':t('crelish', 'Email')}}).label(false) | raw }}
       </div>
       <div class="form-group">
-        {{ form.field(model, 'password', {'errorOptions':{'class':'help hidden'}, 'options':{'class':''}, 'inputOptions':{'class':'c-field', 'placeholder':'Password'}}).passwordInput().label(false) | raw }}
+        {{ form.field(model, 'password', {'errorOptions':{'class':'help hidden'}, 'options':{'class':''}, 'inputOptions':{'class':'c-field', 'placeholder':t('crelish', 'Password'), 'aria-label':t('crelish', 'Password')}}).passwordInput().label(false) | raw }}
       </div>
       <button type="submit">{{ t('crelish', 'Sign In') }}</button>
 
     {{ active_form_end() }}
+    <p class="forgot-password"><a href="{{ url('crelish/user/forgot') }}">{{ t('crelish', 'Forgot password?') }}</a></p>
+    {% endif %}
     <span>
       {{ app.params.crelish.version }}
     </span>
@@ -264,6 +311,33 @@ button:hover {
 .forgot-password {
   text-align: center;
   font-size: 0.875rem;
+  margin-top: 1rem;
+}
+
+.auth-intro {
+  font-size: 0.875rem;
+  color: #475569;
+  margin-bottom: 1rem;
+}
+
+.auth-hint {
+  font-size: 0.75rem;
+  color: #64748b;
+  margin-top: 0.25rem;
+}
+
+.auth-notice {
+  color: #065f46;
+  background-color: #ecfdf5;
+  padding: 1rem;
+  border-radius: 4px;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+
+.form-group input[readonly] {
+  background-color: #f1f5f9;
+  color: #475569;
 }
 
 .forgot-password a {

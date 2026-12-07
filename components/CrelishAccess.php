@@ -43,6 +43,8 @@ final class CrelishAccess
   public const PUBLIC_ROUTES = [
     'user/login' => 'the login form itself',
     'user/logout' => 'ends the session; must also work for logged-in users without the admin role',
+    'user/forgot' => '"forgot password?": mails a one-time link (CrelishPasswordLink, rate limited)',
+    'user/reset' => 'sets the password through a one-time link (token in the address)',
     'asset/glide' => 'resized images for the public frontend (img src/srcset)',
     'asset/download' => 'asset downloads linked from the public frontend',
     'track/click' => 'click tracking beacon of the public frontend (signed tokens, rate limited)',
