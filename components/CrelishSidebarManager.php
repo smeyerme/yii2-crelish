@@ -75,8 +75,13 @@ class CrelishSidebarManager
     // Add any conditional filtering here
     // For example, checking permissions or conditions like your portal check
     return array_filter($items, function($item) {
-      if (isset($item['condition'])) {
-        return $this->evaluateCondition($item['condition']);
+      if (isset($item['condition']) && !$this->evaluateCondition($item['condition'])) {
+        return false;
+      }
+      // Items of the admin itself only for those who may open them (CrelishAccess, params crelish.access)
+      $url = ltrim((string)($item['url'] ?? ''), '/');
+      if (str_starts_with($url, 'crelish/')) {
+        return CrelishAccess::canAccess(substr($url, strlen('crelish/')));
       }
       return true;
     });

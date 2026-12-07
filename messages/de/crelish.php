@@ -205,4 +205,6 @@ return [
   'Kopie erstellt (Entwurf).' => 'Kopie erstellt (Entwurf).',
   'Kopie erstellt (Entwurf): {counts}' => 'Kopie erstellt (Entwurf): {counts}',
   'Die Kopie konnte nicht erstellt werden (Datenbankfehler).' => 'Die Kopie konnte nicht erstellt werden (Datenbankfehler).',
+  'You do not have access to this page.' => 'Diese Seite ist für Ihre Rolle nicht freigegeben.',
+  'You cannot give a role above your own.' => 'Sie können keine höhere Rolle vergeben als Ihre eigene.',
 ];

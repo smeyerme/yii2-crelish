@@ -107,6 +107,10 @@ class ElementNav extends Widget
       if (array_key_exists('selectable', $element) && $element['selectable'] === FALSE) {
         continue;
       }
+      // Content types the user's role may not open (CrelishAccess, params crelish.access)
+      if (!\giantbits\crelish\components\CrelishAccess::canAccess('content/index', $element['key'])) {
+        continue;
+      }
 
       $css = ($this->ctype == $element['key']) ? 'gc-active-filter' : '';
       $params[$this->selector] = $element['key'];

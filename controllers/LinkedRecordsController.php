@@ -40,7 +40,7 @@ class LinkedRecordsController extends Controller
       'access' => [
         'class' => AccessControl::class,
         // Admin only (login + admin role), like every CrelishBaseController
-        'rules' => [CrelishAccess::adminRule()],
+        'rules' => [CrelishAccess::editorRule()],
       ],
       'verbs' => [
         'class' => VerbFilter::class,

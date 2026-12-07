@@ -92,7 +92,7 @@
 			$this->layout = 'simple.twig';
 			
       		// Turn away if logged in.
-			if (!\Yii::$app->user->isGuest && \Yii::$app->user->identity->role == 9) {
+			if (\giantbits\crelish\components\CrelishAccess::canUseAdmin()) {
 				return $this->redirect(Url::to(['/crelish/content/index']));
 			}
 			

@@ -28,7 +28,7 @@ class CloneController extends CrelishBaseController
     return array_merge(parent::behaviors(), [
       'access' => [
         'class' => AccessControl::class,
-        'rules' => [CrelishAccess::adminRule()],
+        'rules' => [CrelishAccess::editorRule()],
       ],
       'verbs' => [
         'class' => VerbFilter::class,

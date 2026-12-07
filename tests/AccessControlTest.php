@@ -594,6 +594,129 @@ check('users exist, not dev: nothing happens', [null, false], bootstrapAdmin(fal
 check('users exist, dev: nothing happens', [null, false], bootstrapAdmin(true, 3));
 check('test environment is not dev', false, YII_ENV_DEV);
 
+echo "\nEditor roles below admin (params crelish.access)\n";
+// 5 = editor, 7 = core team; controllers not listed stay admin only.
+const EDITOR_ACCESS = ['access' => [
+    'minRole' => 5,
+    'routes' => ['dashboard' => 5, 'page' => 5, 'content' => 5, 'content-target' => 5, 'translation' => 7, 'translation/translate' => 5, 'user' => 7, 'exhibitor-contingent' => 7],
+    'ctypes' => ['user' => 7, 'registration' => 7],
+]];
+/** Run the guard with query parameters, as editorApp(role) set them. */
+function editorGuard(mixed $role, array $target, array $query = [], array $server = []): array
+{
+    accessApp($role, $server, EDITOR_ACCESS);
+    Yii::$app->request->setQueryParams($query);
+    return runGuard(...$target);
+}
+$page = [\giantbits\crelish\controllers\PageController::class, 'page', 'update'];
+$translation = [\giantbits\crelish\controllers\TranslationController::class, 'translation', 'save'];
+$settings = [\giantbits\crelish\controllers\SettingsController::class, 'settings', 'index'];
+$content = [\giantbits\crelish\controllers\ContentController::class, 'content', 'index'];
+
+accessApp(8);
+[$result] = runGuard(...$page);
+check('without the setting role 8 is still stopped', false, $result);
+check('without the setting the editor minimum is the admin role', 9, CrelishAccess::minRole());
+
+[$result, $status] = editorGuard(5, $page);
+check('editor: a listed editor page runs', true, $result);
+check('editor: not redirected', 200, $status);
+[$result, $status, $location] = editorGuard(5, $translation);
+check('editor: a core-team page does not run', false, $result);
+check('editor: sent back to the dashboard', true, $status === 302 && str_contains((string)$location, 'dashboard'));
+[$result, $status] = editorGuard(5, $translation, [], ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
+check('editor, ajax: a core-team page is a 403', 403, $status);
+[$result] = editorGuard(7, $translation);
+check('core team: a core-team page runs', true, $result);
+[$result, $status, $location] = editorGuard(7, $settings);
+check('core team: an unlisted page (settings) does not run', false, $result);
+check('core team: sent back to the dashboard', true, str_contains((string)$location, 'dashboard'));
+[$result] = editorGuard(9, $settings);
+check('admin: an unlisted page runs', true, $result);
+[$result, $status, $location] = editorGuard(4, $page);
+check('below the editor minimum: stopped', false, $result);
+check('below the editor minimum: sent home, not to the dashboard', true, $status === 302 && !str_contains((string)$location, 'dashboard'));
+
+[$result] = editorGuard(5, $content, ['ctype' => 'event']);
+check('editor: an ordinary content type runs', true, $result);
+[$result] = editorGuard(5, $content, ['ctype' => 'user']);
+check('editor: the user content type does not run', false, $result);
+[$result] = editorGuard(5, $content, ['ctype' => 'Registration']);
+check('editor: a restricted content type matches case-insensitively', false, $result);
+[$result] = editorGuard(7, $content, ['ctype' => 'user']);
+check('core team: the user content type runs', true, $result);
+// Crelish keeps the last ctype in the session and puts it back into $_GET on every admin page:
+// on the dashboard or the pages it means nothing and must not lock an editor out.
+[$result] = editorGuard(5, [\giantbits\crelish\controllers\DashboardController::class, 'dashboard', 'index'], ['ctype' => 'user']);
+check('editor: a remembered ctype does not lock the dashboard', true, $result);
+[$result] = editorGuard(5, $page, ['ctype' => 'user']);
+check('editor: nor the pages', true, $result);
+[$result] = editorGuard(5, [\giantbits\crelish\controllers\ContentController::class, 'content', 'update'], ['ctype' => 'user']);
+check('editor: on the content form it still counts', false, $result);
+accessApp(5, [], EDITOR_ACCESS);
+Yii::$app->session->set('ctype', 'user');
+Yii::$app->request->setQueryParams(['ctype' => 'user']);
+runGuard(\giantbits\crelish\controllers\ContentController::class, 'content', 'index');
+check('editor: a refused content type is forgotten, so "Inhalte" opens again', null, Yii::$app->session->get('ctype'));
+
+accessApp(7, [], EDITOR_ACCESS);
+check('camelCase controller ids match their kebab-case rule', true, CrelishAccess::canAccess('exhibitorContingent/index'));
+check('kebab-case ids too', true, CrelishAccess::canAccess('exhibitor-contingent/index'));
+check('core team can use the admin', true, CrelishAccess::canUseAdmin());
+check('core team is not an admin', false, CrelishAccess::isAdmin());
+accessApp(5, [], EDITOR_ACCESS);
+check('editor: camelCase core-team controller is closed', false, CrelishAccess::canAccess('exhibitorContingent/index'));
+check('editor: a single action can be opened (the form auto-translate)', true, CrelishAccess::canAccess('translation/translate'));
+check('editor: the rest of that controller stays closed', false, CrelishAccess::canAccess('translation/index'));
+
+$target = [\giantbits\crelish\controllers\ContentTargetController::class, 'content-target', 'search'];
+[$result] = editorGuard(5, $target);
+check('editor: a listed controller outside CrelishBaseController runs', true, $result);
+accessApp(5);
+[$result] = runGuard(...$target);
+check('editor without the setting: still forbidden there', \yii\web\ForbiddenHttpException::class, strtok((string)$result, ':'));
+
+accessApp(5, [], EDITOR_ACCESS);
+$items = [['id' => 'page', 'url' => 'crelish/page/index'], ['id' => 'translation', 'url' => 'crelish/translation/index'],
+    ['id' => 'settings', 'url' => 'crelish/settings/index'], ['id' => 'contingents', 'url' => 'crelish/exhibitorContingent/index']];
+$sidebar = new \giantbits\crelish\components\CrelishSidebarManager();
+check('editor: the sidebar only shows what the editor may open', ['page'], array_column(array_values($sidebar->filterItems($items)), 'id'));
+accessApp(7, [], EDITOR_ACCESS);
+check('core team: the sidebar hides admin-only items', ['page', 'translation', 'contingents'], array_column(array_values($sidebar->filterItems($items)), 'id'));
+accessApp(9, [], EDITOR_ACCESS);
+check('admin: the sidebar shows everything', 4, count($sidebar->filterItems($items)));
+
+echo "\nCore team may manage users, but none above their own role\n";
+accessApp(7, [], EDITOR_ACCESS);
+check('core team may give role 7', true, CrelishAccess::mayManageUser(7));
+check('core team may give role 5', true, CrelishAccess::mayManageUser(5));
+check('core team may not give role 9', false, CrelishAccess::mayManageUser(9));
+check('core team may not edit an admin', false, CrelishAccess::mayManageUser('9'));
+accessApp(9, [], EDITOR_ACCESS);
+check('admin may give role 9', true, CrelishAccess::mayManageUser(9));
+/** Guard with a user table holding one admin and one editor. */
+function userRecordGuard(mixed $role, array $target, array $query): array
+{
+    accessApp($role, [], EDITOR_ACCESS);
+    Yii::$app->db->createCommand()->createTable('user', ['uuid' => 'varchar(36) PRIMARY KEY', 'role' => 'integer NULL'])->execute();
+    Yii::$app->db->createCommand()->batchInsert('user', ['uuid', 'role'], [['admin-uuid', 9], ['editor-uuid', 5]])->execute();
+    Yii::$app->request->setQueryParams($query);
+    return runGuard(...$target);
+}
+$userUpdate = [\giantbits\crelish\controllers\UserController::class, 'user', 'update'];
+$userDelete = [\giantbits\crelish\controllers\UserController::class, 'user', 'delete'];
+$contentUpdate = [\giantbits\crelish\controllers\ContentController::class, 'content', 'update'];
+[$result] = userRecordGuard(7, $userUpdate, ['uuid' => 'editor-uuid']);
+check('core team: opens an editor account', true, $result);
+[$result] = userRecordGuard(7, $userUpdate, ['uuid' => 'admin-uuid']);
+check('core team: does not open an admin account', false, $result);
+[$result] = userRecordGuard(7, $userDelete, ['uuid' => 'admin-uuid']);
+check('core team: does not delete an admin account', false, $result);
+[$result] = userRecordGuard(7, $contentUpdate, ['ctype' => 'user', 'uuid' => 'admin-uuid']);
+check('core team: not through the content form either', false, $result);
+[$result] = userRecordGuard(9, $userUpdate, ['uuid' => 'admin-uuid']);
+check('admin: opens an admin account', true, $result);
+
 echo "\nEvery admin controller is guarded\n";
 foreach (glob(dirname(__DIR__) . '/controllers/*Controller.php') as $file) {
     $class = 'giantbits\\crelish\\controllers\\' . basename($file, '.php');

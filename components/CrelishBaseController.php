@@ -285,6 +285,13 @@ class CrelishBaseController extends Controller
     $attributes = $_POST['CrelishDynamicModel'] + $oldData;
     $this->model->attributes = $attributes;
 
+    // Below admin, an account may get at most one's own role (CrelishAccess::mayManageUser).
+    if ($this->model->ctype === 'user' && !CrelishAccess::mayManageUser($attributes['role'] ?? null)) {
+      $this->model->addError('role', Yii::t('crelish', 'You cannot give a role above your own.'));
+      $this->handleSaveError();
+      return;
+    }
+
     if ($this->model->validate() && $this->model->save()) {
       $this->handleSuccessfulSave();
     } else {

@@ -19,7 +19,7 @@ class ContentTargetController extends Controller
       'access' => [
         'class' => AccessControl::class,
         // Admin only (login + admin role), like every CrelishBaseController
-        'rules' => [CrelishAccess::adminRule()],
+        'rules' => [CrelishAccess::editorRule()],
       ],
     ];
   }
