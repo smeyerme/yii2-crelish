@@ -61,7 +61,7 @@
         "guzzlehttp/guzzle": "^7.10",
         "yiisoft/yii2-symfonymailer": "^4.0",
         "deeplcom/deepl-php": "^1.14",
-        "firebase/php-jwt": "^6.11",
+        "firebase/php-jwt": "^6.11 || ^7.0",
         "erusev/parsedown": "^1.7",
         "luyadev/yii2-recaptcha-widget": "^1.0",
         "matthiasmullie/minify": "^1.3",

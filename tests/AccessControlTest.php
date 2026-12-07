@@ -392,9 +392,17 @@ function apiGuard(\giantbits\crelish\modules\api\Module $module, string $actionI
     }
 }
 
+/**
+ * An HS256 token signed by hand, as an attacker would: php-jwt 7 refuses to sign with a
+ * short key, but a forged token does not need the library.
+ */
 function jwtFor(string $sub, string $key): string
 {
-    return \Firebase\JWT\JWT::encode(['iat' => time(), 'exp' => time() + 3600, 'sub' => $sub], $key, 'HS256');
+    $b64 = static fn(string $s): string => rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
+    $head = $b64(json_encode(['typ' => 'JWT', 'alg' => 'HS256']));
+    $body = $b64(json_encode(['iat' => time(), 'exp' => time() + 3600, 'sub' => $sub]));
+
+    return "$head.$body." . $b64(hash_hmac('sha256', "$head.$body", $key, true));
 }
 
 $unauthorized = \yii\web\UnauthorizedHttpException::class;
@@ -438,6 +446,7 @@ apiApp(null, [], ['jwtSecretKey' => STRONG_SECRET]);
 check('jwt with a strong secret is enabled', true, JwtSecret::isEnabled());
 check('jwt with a strong secret: valid token logs in', true, apiGuard(apiApp(null, ['HTTP_AUTHORIZATION' => 'Bearer ' . jwtFor(API_ADMIN, STRONG_SECRET)], ['jwtSecretKey' => STRONG_SECRET]), 'index', ['type' => 'page']));
 check('jwt with a strong secret: token signed with another key is unauthorized', $unauthorized, apiGuard(apiApp(null, ['HTTP_AUTHORIZATION' => 'Bearer ' . $forgedDefault], ['jwtSecretKey' => STRONG_SECRET]), 'index', ['type' => 'page']));
+check('jwt with a strong secret: a token signed by the library logs in too', true, apiGuard(apiApp(null, ['HTTP_AUTHORIZATION' => 'Bearer ' . \Firebase\JWT\JWT::encode(['iat' => time(), 'exp' => time() + 3600, 'sub' => API_ADMIN], STRONG_SECRET, 'HS256')], ['jwtSecretKey' => STRONG_SECRET]), 'index', ['type' => 'page']));
 check('jwt with a strong secret: unknown sub is unauthorized', $unauthorized, apiGuard(apiApp(null, ['HTTP_AUTHORIZATION' => 'Bearer ' . jwtFor('nobody', STRONG_SECRET)], ['jwtSecretKey' => STRONG_SECRET]), 'index', ['type' => 'page']));
 
 echo "\nAdmin login form\n";
