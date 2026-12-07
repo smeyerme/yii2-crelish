@@ -195,6 +195,24 @@ Each field in a content type can have the following properties:
 | `fields` | Nested fields (for objects) | `"fields": {...}` |
 | `items` | Array item definition | `"items": {"type": "string"}` |
 
+## Texts in the CMS language
+
+The texts of a definition are shown as written, unless the project has a catalog for
+the CMS language: `messages/<lang>/elements.php` (`source text => translation`), for
+example `messages/es/elements.php`. `CrelishElementTexts` then shows them translated:
+
+- element names (menu, dashboard), tab and group labels;
+- field `label`, `helpText`, `placeholder`, `hint`, `description`;
+- the choices (`items`) of list fields;
+- `title`, `description` and `options.enum_titles` inside jsonEditor schemas.
+
+Keys, types, rules, defaults and enum values never change. A text without an entry,
+an empty entry or a language without a catalog shows as written; a regional language
+(`es-ES`) falls back to its catalog (`es`). The catalog is a plain PHP file: nothing is
+registered or machine-translated at runtime. `CrelishElementTexts::collect($definition)`
+lists the texts a catalog has to cover; `CrelishDynamicModel::loadRawElementDefinition()`
+gives the definition untranslated.
+
 ## Content Relationships
 
 Crelish supports relationships between content types using the `reference` field type:

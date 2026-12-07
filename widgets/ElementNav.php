@@ -76,7 +76,7 @@ class ElementNav extends Widget
         
         $elements[] = [
           'key' => $key,
-          'label' => property_exists($element, 'label') ? $element->label : $key,
+          'label' => property_exists($element, 'label') ? \giantbits\crelish\components\CrelishElementTexts::text((string)$element->label) : $key,
           'selectable' => property_exists($element, 'selectable') ? $element->selectable : true
         ];
       }

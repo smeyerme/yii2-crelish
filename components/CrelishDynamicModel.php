@@ -494,7 +494,22 @@ class CrelishDynamicModel extends DynamicModel
     return strtolower($guidv4);
   }
 
+  /**
+   * The element definition with its interface texts in the CMS language
+   * (CrelishElementTexts, messages/<lang>/elements.php).
+   */
   public static function loadElementDefinition($ctype)
+  {
+    $definition = self::loadRawElementDefinition($ctype);
+
+    return $definition === null ? null : CrelishElementTexts::translate($definition);
+  }
+
+  /**
+   * The element definition as written in workspace/elements/<ctype>.json, plus the
+   * core fields (uuid, state, created, updated, from/to); texts untranslated.
+   */
+  public static function loadRawElementDefinition($ctype)
   {
 
     $elementDefinition = null;

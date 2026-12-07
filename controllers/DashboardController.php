@@ -9,6 +9,7 @@
 	namespace giantbits\crelish\controllers;
 	
 	use giantbits\crelish\components\CrelishBaseController;
+	use giantbits\crelish\components\CrelishElementTexts;
 	use Yii;
 	use yii\db\Query;
 	use yii\filters\AccessControl;
@@ -122,8 +123,8 @@
 						
 						$contentTypes[$type] = [
 							'name' => $type,
-							'label' => $element['label'] ?? ucfirst($type),
-							'description' => $element['description'] ?? '',
+							'label' => isset($element['label']) ? CrelishElementTexts::text((string)$element['label']) : ucfirst($type),
+							'description' => isset($element['description']) ? CrelishElementTexts::text((string)$element['description']) : '',
 						];
 					}
 				}

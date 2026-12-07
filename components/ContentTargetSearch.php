@@ -58,7 +58,7 @@ final class ContentTargetSearch
       $definition = json_decode((string)file_get_contents($file), true);
 
       if (!empty($definition['label'])) {
-        return (string)$definition['label'];
+        return CrelishElementTexts::text((string)$definition['label']);
       }
     }
 
