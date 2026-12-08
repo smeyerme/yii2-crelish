@@ -39,4 +39,6 @@ return [
   'Sign In' => 'Iniciar sesión',
   'Email' => 'Correo electrónico',
   'Password' => 'Contraseña',
+  'Alphabetisch sortieren' => 'Ordenar alfabéticamente',
+  'A–Z sortieren' => 'Ordenar A–Z',
 ];

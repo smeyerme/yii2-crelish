@@ -143,6 +143,76 @@ class LinkedRecordsService
     }
 
     /**
+     * Sorts every group of one section by title, A to Z (the page language's
+     * collation: case and accents do not split the order). Each group keeps the
+     * sort values it had, so its place among the groups stays; a group whose
+     * values repeat gets its lowest value counting up. Manual drag-sort stays possible.
+     *
+     * @return int rows whose sort changed
+     */
+    public function sortAlphabetically(LinkedRecordsConfig $c, string $parentUuid, ?string $section): int
+    {
+        $section = $this->emptyToNull($section);
+        $groups = [];
+        foreach ($this->rows($c, $parentUuid) as $row) {
+            if ($c->section === null || $row['section'] === $section) {
+                $groups[$row['subsection'] ?? ''][] = $row;
+            }
+        }
+
+        $compare = self::titleComparator();
+        $changes = [];
+        foreach ($groups as $rows) {
+            $sorts = array_column($rows, 'sort');
+            sort($sorts);
+            if (count(array_unique($sorts)) !== count($sorts)) {
+                $sorts = range($sorts[0], $sorts[0] + count($sorts) - 1);
+            }
+            usort($rows, fn(array $a, array $b) => $compare($a['title'], $b['title']) ?: strcmp($a['uuid'], $b['uuid']));
+            foreach ($rows as $i => $row) {
+                if ($row['sort'] !== $sorts[$i]) {
+                    $changes[$row['uuid']] = $sorts[$i];
+                }
+            }
+        }
+        if ($changes === []) {
+            return 0;
+        }
+
+        $transaction = $this->db->beginTransaction();
+        try {
+            $now = time();
+            foreach ($changes as $uuid => $sort) {
+                $this->db->createCommand()->update($this->childTable, [$c->sort => $sort, 'updated' => $now], ['uuid' => $uuid, $c->foreignKey => $parentUuid])->execute();
+            }
+            $transaction->commit();
+        } catch (\Throwable $e) {
+            $transaction->rollBack();
+            throw $e;
+        }
+
+        return count($changes);
+    }
+
+    /**
+     * Title order for sortAlphabetically(): untitled rows last.
+     *
+     * @return callable(string, string): int
+     */
+    private static function titleComparator(): callable
+    {
+        $collator = class_exists(\Collator::class) ? new \Collator((string)(Yii::$app->language ?: 'de')) : null;
+
+        return static function (string $a, string $b) use ($collator): int {
+            if ($a === '' || $b === '') {
+                return ($a === '') <=> ($b === '');
+            }
+
+            return $collator !== null ? (int)$collator->compare($a, $b) : strnatcasecmp($a, $b);
+        };
+    }
+
+    /**
      * Deletes the child record together with its translation rows.
      */
     public function remove(LinkedRecordsConfig $c, string $parentUuid, string $childUuid): bool

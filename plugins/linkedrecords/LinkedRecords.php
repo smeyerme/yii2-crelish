@@ -22,7 +22,11 @@ use yii\helpers\Url;
  *   {"key": "sponsors", "label": "Sponsoren", "type": "linkedRecords", "virtual": true,
  *    "config": {"ctype": "eventsponsor", "foreignKey": "event", "pick": "sponsor",
  *               "section": "sponsorLevel", "subsection": "groupLabel", "sort": "sortOrder",
- *               "collapseOver": 30, "addLabel": "+ Sponsor"}}
+ *               "collapseOver": 30, "addLabel": "+ Sponsor", "alphaSort": ["supporter"]}}
+ *
+ * `alphaSort` (true for every section, or a list of section values) adds an A-Z
+ * button to those sections: one click sorts their groups by title, which drag-sort
+ * can then change again.
  *
  * Edit, "+" without pick and "Neuen … anlegen" (with pick) open the child's or
  * the picked type's form in a side panel (overlay mode); `createLabel` sets the
@@ -99,6 +103,7 @@ class LinkedRecords extends CrelishFormWidget
         'add' => Url::to(['/crelish/linked-records/add']),
         'state' => Url::to(['/crelish/linked-records/state']),
         'reorder' => Url::to(['/crelish/linked-records/reorder']),
+        'sort' => Url::to(['/crelish/linked-records/sort']),
         'remove' => Url::to(['/crelish/linked-records/remove']),
       ],
     ]);
@@ -245,6 +250,7 @@ class LinkedRecords extends CrelishFormWidget
         array_unshift($section['groups'], ['value' => null, 'rows' => []]);
       }
 
+      $section['alphaSort'] = $config->sortsAlphabetically($section['value']);
       $section['count'] = 0;
       foreach ($section['groups'] as &$group) {
         $section['count'] += count($group['rows']);

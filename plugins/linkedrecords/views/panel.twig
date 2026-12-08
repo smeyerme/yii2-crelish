@@ -39,6 +39,10 @@
           {% endif %}
           <span class="lr-count">{{ section.count }}</span>
           <span class="lr-bulk">
+            {% if section.alphaSort %}
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-lr-action="sort-alpha"
+                      title="{{ t('crelish', 'Alphabetisch sortieren') }}"{% if section.count < 2 %} disabled{% endif %}>{{ t('crelish', 'A–Z sortieren') }}</button>
+            {% endif %}
             <button type="button" class="btn btn-sm btn-outline-secondary" data-lr-action="bulk" data-state="2"{% if section.count == 0 %} disabled{% endif %}>{{ t('crelish', 'Alle online') }}</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-lr-action="bulk" data-state="1"{% if section.count == 0 %} disabled{% endif %}>{{ t('crelish', 'Alle offline') }}</button>
           </span>

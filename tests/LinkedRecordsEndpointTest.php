@@ -115,6 +115,7 @@ namespace {
         'config' => [
             'ctype' => 'fixturechild', 'foreignKey' => 'event', 'pick' => 'sponsor', 'section' => 'level',
             'subsection' => 'groupLabel', 'sort' => 'sortOrder', 'collapseOver' => 2, 'addLabel' => '+ Sponsor',
+            'alphaSort' => ['partner'],
         ],
     ];
     $elements = [
@@ -323,6 +324,18 @@ namespace {
     check('nothing written: foreign row', ['partner', 1], [lrChild('cB')['level'], (int)lrChild('cB')['sortOrder']]);
     check('unknown section is a 400', $bad, lrRun('reorder', $ctx + ['section' => 'gold', 'uuids' => ['c2']]));
 
+    echo "\nsort\n";
+    lrApp(9, 'POST');
+    lrRun('reorder', $ctx + ['section' => 'partner', 'subsection' => '', 'uuids' => ['c2', 'c1']]);
+    check('sorts a section enabled for it', ['changed' => 2], lrRun('sort', $ctx + ['section' => 'partner']));
+    check('alphabetical: Alpha before Beta', [1, 2], [(int)lrChild('c1')['sortOrder'], (int)lrChild('c2')['sortOrder']]);
+    check('a section without alphaSort is a 400', $bad, lrRun('sort', $ctx + ['section' => 'premium']));
+    check('unknown section is a 400', $bad, lrRun('sort', $ctx + ['section' => 'gold']));
+    check('no section is a 400', $bad, lrRun('sort', $ctx + ['section' => '']));
+    check('another parent is untouched', 1, (int)lrChild('cB')['sortOrder']);
+    lrApp(9);
+    check('GET is refused', \yii\web\MethodNotAllowedHttpException::class, lrRun('sort', $ctx + ['section' => 'partner']));
+
     echo "\nremove\n";
     lrApp(9, 'POST');
     check('a foreign row is refused', ForbiddenHttpException::class, lrRun('remove', $ctx + ['uuid' => 'cB']));
@@ -353,6 +366,8 @@ namespace {
     check('custom add label', true, str_contains($html, '+ Sponsor'));
     check('add group control', true, str_contains($html, '+ Gruppe'));
     check('bulk switches', true, str_contains($html, 'Alle online') && str_contains($html, 'Alle offline'));
+    check('A-Z button only in the sections enabled for it', 1, substr_count($html, 'data-lr-action="sort-alpha"'));
+    check('A-Z button sits in the partner section', 1, preg_match('/data-section="partner">\\s*<header[^>]*>(?:(?!<\\/header>).)*data-lr-action="sort-alpha"/s', $html));
     check('section over collapseOver starts collapsed', 1, preg_match('/class="lr-section[^"]*is-collapsed[^"]*"[^>]*data-section="partner"/', $html));
     check('empty section is not collapsed', 0, preg_match('/class="lr-section[^"]*is-collapsed[^"]*"[^>]*data-section="premium"/', $html));
     check('offline row is marked', 1, preg_match('/class="lr-row[^"]*is-offline[^"]*"[^>]*data-uuid="c2"/', $html));
@@ -413,7 +428,7 @@ namespace {
     check('saved parent: renders', false, str_starts_with($saved, 'ERROR'));
     check('saved parent: sections', true, str_contains($saved, 'Premium-Partner') && str_contains($saved, 'Alpha AG'));
     $urls = preg_match('/data-urls="([^"]*)"/', $saved, $m) ? json_decode(html_entity_decode($m[1]), true) : null;
-    check('saved parent: endpoints in the markup', ['/crelish/linked-records/panel', '/crelish/linked-records/reorder'], [$urls['panel'] ?? null, $urls['reorder'] ?? null]);
+    check('saved parent: endpoints in the markup', ['/crelish/linked-records/panel', '/crelish/linked-records/reorder', '/crelish/linked-records/sort'], [$urls['panel'] ?? null, $urls['reorder'] ?? null, $urls['sort'] ?? null]);
     check('saved parent: parent context in the markup', true, str_contains($saved, 'data-parent-ctype="fixture"') && str_contains($saved, 'data-field="sponsors"') && str_contains($saved, 'data-parent="' . PARENT_A . '"'));
     $bundle = Yii::$app->view->assetBundles[\giantbits\crelish\plugins\linkedrecords\LinkedRecordsAsset::class] ?? null;
     check('asset bundle registered', true, $bundle !== null);

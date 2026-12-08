@@ -12,6 +12,7 @@ final class LinkedRecordsConfig
 {
     /**
      * @param array<string,string> $sectionItems value => label, in declared order
+     * @param bool|list<string> $alphaSort sections with an A-Z button: true for all, or their values
      */
     private function __construct(
         public readonly string $ctype,
@@ -23,6 +24,7 @@ final class LinkedRecordsConfig
         public readonly string $sort,
         public readonly int $collapseOver,
         public readonly array $sectionItems,
+        public readonly bool|array $alphaSort = false,
     ) {
     }
 
@@ -60,7 +62,40 @@ final class LinkedRecordsConfig
             self::string($config['sort'] ?? null) ?? 'sort',
             isset($config['collapseOver']) ? (int)$config['collapseOver'] : 30,
             $section === null ? [] : self::sectionItems($definitionFor($ctype), $section),
+            self::alphaSort($config['alphaSort'] ?? null),
         );
+    }
+
+    /**
+     * Whether a section offers the A-Z button (config `alphaSort`: true for every
+     * section, or a list of section values). With sections configured, the
+     * uncategorised rows (section null) never do.
+     */
+    public function sortsAlphabetically(?string $section): bool
+    {
+        if ($this->section !== null && $section === null) {
+            return false;
+        }
+        if ($this->alphaSort === true) {
+            return true;
+        }
+
+        return is_array($this->alphaSort) && $section !== null && in_array($section, $this->alphaSort, true);
+    }
+
+    /**
+     * @return bool|list<string>
+     */
+    private static function alphaSort(mixed $value): bool|array
+    {
+        if ($value === true) {
+            return true;
+        }
+        if (is_array($value)) {
+            return array_values(array_map('strval', array_filter($value, 'is_scalar')));
+        }
+
+        return false;
     }
 
     private static function string(mixed $value): ?string

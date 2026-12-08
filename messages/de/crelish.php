@@ -240,4 +240,6 @@ return [
   'Sign In' => 'Anmelden',
   'Email' => 'E-Mail',
   'Password' => 'Passwort',
+  'Alphabetisch sortieren' => 'Alphabetisch sortieren',
+  'A–Z sortieren' => 'A–Z sortieren',
 ];

@@ -50,6 +50,7 @@ class LinkedRecordsController extends Controller
           'add' => ['POST'],
           'state' => ['POST'],
           'reorder' => ['POST'],
+          'sort' => ['POST'],
           'remove' => ['POST'],
         ],
       ],
@@ -138,6 +139,23 @@ class LinkedRecordsController extends Controller
     $service->reorder($config, $parent, $this->section($config), $this->subsection(), $this->uuidsParam());
 
     return ['ok' => true];
+  }
+
+  /**
+   * The A-Z button: sorts a section's groups by title (config `alphaSort`).
+   *
+   * @return array{changed:int}
+   */
+  public function actionSort(): array
+  {
+    [$config, $service, $parent] = $this->context();
+
+    $section = $this->section($config);
+    if (!$config->sortsAlphabetically($section)) {
+      throw new BadRequestHttpException('This section is not sorted alphabetically.');
+    }
+
+    return ['changed' => $service->sortAlphabetically($config, $parent, $section)];
   }
 
   /**

@@ -39,4 +39,6 @@ return [
   'Sign In' => 'Se connecter',
   'Email' => 'E-mail',
   'Password' => 'Mot de passe',
+  'Alphabetisch sortieren' => 'Trier par ordre alphabétique',
+  'A–Z sortieren' => 'Trier A–Z',
 ];
