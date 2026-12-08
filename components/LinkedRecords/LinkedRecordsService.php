@@ -114,7 +114,13 @@ class LinkedRecordsService
     }
 
     /**
-     * Writes sort 1..n and the section/subsection onto every listed row.
+     * Writes the section/subsection and a running sort value onto every listed row.
+     *
+     * Groups are ordered by their lowest sort value, so the count starts at the
+     * lowest value the group already had (rows dragged in from elsewhere left
+     * out): a group numbered in its own block (FBC: 1000, 3000, 6000 …) keeps
+     * its place. A group that had no rows yet starts at the lowest value of
+     * the rows dragged in; a parent without values starts at 1.
      *
      * @param list<string> $orderedUuids
      */
@@ -124,9 +130,10 @@ class LinkedRecordsService
 
         $transaction = $this->db->beginTransaction();
         try {
+            $start = $this->groupStart($c, $parentUuid, $section, $subsection, $orderedUuids);
             $now = time();
             foreach (array_values($orderedUuids) as $i => $uuid) {
-                $values = [$c->sort => $i + 1, 'updated' => $now];
+                $values = [$c->sort => $start + $i, 'updated' => $now];
                 if ($c->section !== null) {
                     $values[$c->section] = $this->emptyToNull($section);
                 }
@@ -340,6 +347,28 @@ class LinkedRecordsService
             'collapsed' => count($rows) > $c->collapseOver,
             'groups' => $ordered,
         ];
+    }
+
+    /**
+     * First sort value for reorder(): the lowest value among the listed rows that
+     * are already in the group, else among all listed rows, else 1.
+     *
+     * @param list<string> $uuids
+     */
+    private function groupStart(LinkedRecordsConfig $c, string $parentUuid, ?string $section, ?string $subsection, array $uuids): int
+    {
+        $listed = (new Query())->from($this->childTable)->where([$c->foreignKey => $parentUuid, 'uuid' => $uuids]);
+        $inGroup = clone $listed;
+        if ($c->section !== null) {
+            $inGroup->andWhere($this->nullableCondition($c->section, $section));
+        }
+        if ($c->subsection !== null) {
+            $inGroup->andWhere($this->nullableCondition($c->subsection, $subsection));
+        }
+
+        $start = $inGroup->min($c->sort, $this->db) ?? $listed->min($c->sort, $this->db);
+
+        return $start === null ? 1 : (int)$start;
     }
 
     private function maxSort(LinkedRecordsConfig $c, string $parentUuid, ?string $section, ?string $subsection): int

@@ -135,6 +135,30 @@ $svc->reorder($c, PA, 'premium', null, ['c1', 'c2']);
 $rows = (new \yii\db\Query())->select(['uuid', 'sponsorLevel', 'groupLabel', 'sortOrder'])->from('child')->where(['uuid' => ['c1', 'c2']])->orderBy('sortOrder')->all($db);
 check('rows moved to premium with sort 1..n', [['c1', 'premium', null, 1], ['c2', 'premium', null, 2]], array_map(fn($r) => [$r['uuid'], $r['sponsorLevel'], $r['groupLabel'], (int)$r['sortOrder']], $rows));
 
+// Groups are ordered by their lowest sort value (CMS and public pages). FBC numbers
+// each group in its own block (1000, 3000, 6000 …): a drag must keep the block.
+const PR = 'parent-R';
+$ins('r1', PR, 'pk1', 'sponsor', 'Avec', 1000);
+$ins('r2', PR, 'pk2', 'sponsor', 'Avec', 1001);
+$ins('r6', PR, 'pk6', 'sponsor', 'Mécènes', 3000);
+$ins('r7', PR, 'pk7', 'sponsor', 'Mécènes', 3001);
+$ins('r3', PR, 'pk3', 'sponsor', 'Pauses', 6000);
+$ins('r4', PR, 'pk4', 'sponsor', 'Pauses', 6001);
+$ins('r5', PR, 'pk5', 'sponsor', 'Pauses', 6002);
+$sortsOf = fn(array $uuids) => array_map(fn($u) => (int)(new \yii\db\Query())->select('sortOrder')->from('child')->where(['uuid' => $u])->scalar($db), array_combine($uuids, $uuids));
+$groupOrder = fn() => array_column($svc->sections($c, PR)[2]['groups'], 'value');
+$svc->reorder($c, PR, 'sponsor', 'Pauses', ['r5', 'r3', 'r4']);
+check('a dragged group counts on from its own lowest value', ['r5' => 6000, 'r3' => 6001, 'r4' => 6002], $sortsOf(['r5', 'r3', 'r4']));
+check('the dragged group keeps its place among the groups', ['Avec', 'Mécènes', 'Pauses'], $groupOrder());
+$svc->reorder($c, PR, 'sponsor', 'Pauses', ['r5', 'r6', 'r3', 'r4']);
+check('a row dragged into another group takes that group\'s numbers', ['r5' => 6000, 'r6' => 6001, 'r3' => 6002, 'r4' => 6003], $sortsOf(['r5', 'r6', 'r3', 'r4']));
+check('and its group', 'Pauses', (new \yii\db\Query())->select('groupLabel')->from('child')->where(['uuid' => 'r6'])->scalar($db));
+check('the group it left stays in place', ['Avec', 'Mécènes', 'Pauses'], $groupOrder());
+$svc->reorder($c, PR, 'sponsor', 'Avec', ['r2', 'r1']);
+check('the first group stays first', [['r2' => 1000, 'r1' => 1001], ['Avec', 'Mécènes', 'Pauses']], [$sortsOf(['r2', 'r1']), $groupOrder()]);
+$svc->reorder($c, PR, 'supporter', null, ['r7']);
+check('a row dragged into an empty group keeps its value', ['r7' => 3001], $sortsOf(['r7']));
+
 echo "\nremove\n";
 $db->createCommand()->insert('translation', ['uuid' => 't1', 'source_model' => 'eventsponsor', 'source_model_uuid' => 'c3', 'source_model_attribute' => 'x', 'language' => 'en', 'translation' => 'hi'])->execute();
 $db->createCommand()->insert('translation', ['uuid' => 't2', 'source_model' => 'eventsponsor', 'source_model_uuid' => 'c5', 'source_model_attribute' => 'x', 'language' => 'en', 'translation' => 'hi'])->execute();
