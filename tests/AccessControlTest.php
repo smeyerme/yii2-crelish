@@ -683,6 +683,28 @@ Yii::$app->request->setQueryParams(['ctype' => 'user']);
 runGuard(\giantbits\crelish\controllers\ContentController::class, 'content', 'index');
 check('editor: a refused content type is forgotten, so "Inhalte" opens again', null, Yii::$app->session->get('ctype'));
 
+// The relation selects in the content forms read /crelish-api/content/<ctype>: whoever may open
+// a content type in "Inhalte" may read it there too. Writes and user records stay admin only.
+function editorApi(mixed $role, bool $withAccess = true): \giantbits\crelish\modules\api\Module
+{
+    $module = apiApp($role);
+    if ($withAccess) {
+        Yii::$app->params['crelish']['access'] = EDITOR_ACCESS['access'];
+    }
+    return $module;
+}
+check('api editor: event list passes', true, apiGuard(editorApi(5), 'index', ['type' => 'event']));
+check('api editor: event record passes', true, apiGuard(editorApi(5), 'view', ['type' => 'event', 'id' => 'x']));
+check('api editor: a core-team content type is forbidden', $forbidden, apiGuard(editorApi(5), 'index', ['type' => 'Registration']));
+check('api core team: that content type passes', true, apiGuard(editorApi(7), 'index', ['type' => 'registration']));
+check('api core team: user list stays admin only', $forbidden, apiGuard(editorApi(7), 'index', ['type' => 'user']));
+check('api core team: user record stays admin only', $forbidden, apiGuard(editorApi(7), 'view', ['type' => 'User', 'id' => API_ADMIN]));
+check('api editor: create is forbidden', $forbidden, apiGuard(editorApi(5), 'create', ['type' => 'event']));
+check('api editor: update is forbidden', $forbidden, apiGuard(editorApi(5), 'update', ['type' => 'event', 'id' => 'x']));
+check('api core team: delete is forbidden', $forbidden, apiGuard(editorApi(7), 'delete', ['type' => 'event', 'id' => 'x']));
+check('api below the editor minimum: event list is forbidden', $forbidden, apiGuard(editorApi(4), 'index', ['type' => 'event']));
+check('api role 5 without the access setting: forbidden', $forbidden, apiGuard(editorApi(5, false), 'index', ['type' => 'event']));
+
 accessApp(7, [], EDITOR_ACCESS);
 check('camelCase controller ids match their kebab-case rule', true, CrelishAccess::canAccess('exhibitorContingent/index'));
 check('kebab-case ids too', true, CrelishAccess::canAccess('exhibitor-contingent/index'));

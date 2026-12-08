@@ -21,8 +21,9 @@ class ContentController extends BaseController
   {
     $behaviors = parent::behaviors();
 
-    // Admin only (login + admin role) for every action; no guest access.
-    // The user deny stays as a second line should reads ever be opened to other roles.
+    // No guest access. Reads (index, view) for whoever may open the content type in the
+    // admin ("Inhalte", params crelish.access): the relation selects of the forms use them.
+    // Writes and user records need the admin role.
     $behaviors['authenticator']['optional'] = [];
     $behaviors['access'] = [
       'class' => 'yii\filters\AccessControl',
@@ -30,6 +31,12 @@ class ContentController extends BaseController
         [
           'allow' => false,
           'matchCallback' => static fn() => !CrelishAccess::isAdmin() && (!is_string($type = Yii::$app->request->get('type')) || strtolower($type) === 'user'),
+        ],
+        [
+          'allow' => true,
+          'actions' => ['index', 'view'],
+          'roles' => ['@'],
+          'matchCallback' => static fn() => CrelishAccess::canAccess('content/index', (string)Yii::$app->request->get('type')),
         ],
         CrelishAccess::adminRule(),
       ],
