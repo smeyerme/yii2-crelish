@@ -763,8 +763,9 @@ a.c-button:hover {
   color: var(--color-text-muted);
 }
 
+/* The language bar stays yellow in dark mode, so its label stays dark */
 [data-theme="dark"] .lang-ui-switch {
-  color: var(--color-text-light);
+  color: #1a2b4a;
 }
 
 [data-theme="dark"] .custom-file-label::after,
@@ -1700,6 +1701,7 @@ a.c-button:hover {
 .table .btn-info {
   background: var(--color-primary-light) !important;
   border-color: var(--color-primary-light) !important;
+  color: #fff !important;
 }
 
 .table .btn-danger {
@@ -2634,4 +2636,78 @@ input[type="checkbox"]:checked::before {
 
 .tbl-responsive {
   overflow-x: scroll;
+}
+/* ===== Contrast and heading sizes (light and dark) ===== */
+
+/* Card headers sit on the dark blue-green gradient in both themes:
+   headings stay modest, secondary text and outline buttons turn white. */
+.card .card-header h1,
+.card .card-header h2,
+.card .card-header .h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.card .card-header h3,
+.card .card-header h4 {
+  font-size: 1.1rem;
+  color: #fff;
+}
+
+.card .card-header .text-muted,
+.card .card-header p {
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+
+.card .card-header .btn-outline-primary,
+.card .card-header .btn-outline-secondary,
+.card .card-header .btn-outline-light,
+.card .card-header .btn-primary {
+  color: #fff !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.6) !important;
+}
+
+.card .card-header .btn-outline-primary:hover,
+.card .card-header .btn-outline-secondary:hover,
+.card .card-header .btn-outline-light:hover,
+.card .card-header .btn-primary:hover,
+.card .card-header .btn.active {
+  color: var(--color-primary-dark) !important;
+  background: #fff !important;
+  border-color: #fff !important;
+}
+
+/* Outline buttons on dark surfaces: Bootstrap's grey and blue are too dim */
+[data-theme="dark"] .btn-outline-secondary {
+  color: var(--color-text-muted);
+  border-color: var(--color-border);
+}
+
+[data-theme="dark"] .btn-outline-secondary:hover {
+  color: var(--color-text-light);
+  background-color: var(--color-bg-light);
+  border-color: var(--color-text-muted);
+}
+
+[data-theme="dark"] .btn-outline-primary {
+  color: var(--color-primary-light);
+  border-color: var(--color-primary-light);
+}
+
+[data-theme="dark"] .btn-outline-primary:hover {
+  color: #fff;
+  background-color: var(--color-primary-light);
+}
+
+/* Multi-image field (asset connector): its panels are hard-coded white */
+[data-theme="dark"] .selected-assets-area {
+  background-color: var(--color-bg-light) !important;
+  border-color: var(--color-border) !important;
+}
+
+[data-theme="dark"] .selected-asset-item {
+  background: var(--color-bg-main) !important;
+  border-color: var(--color-border) !important;
 }

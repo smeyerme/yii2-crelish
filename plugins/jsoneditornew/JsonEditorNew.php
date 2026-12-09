@@ -306,6 +306,27 @@ JS;
   background-color: var(--color-bg-main);
 }
 
+/* Object titles render as span.h3/.h4/.h5 (Bootstrap heading classes),
+   not as h3 elements: keep them at section-label size, not page-title size. */
+.json-editor-new-container .je-object__title,
+.json-editor-new-container .je-array__title,
+.json-editor-new-container .card-title.h3,
+.json-editor-new-container .card-title.h4,
+.json-editor-new-container .card-title.h5 {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.json-editor-new-container .je-object__container .je-object__container .je-object__title,
+.json-editor-new-container .je-object__container .je-array__title {
+  font-size: 0.9375rem;
+}
+
+.json-editor-new-container .nav-tabs .nav-link {
+  font-size: 0.875rem;
+}
+
 .json-editor-new-container [data-schemapath] > h3 {
   font-size: 1rem;
   margin-bottom: 0.5rem;
