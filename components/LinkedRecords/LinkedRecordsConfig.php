@@ -61,8 +61,9 @@ final class LinkedRecordsConfig
             if ($pick === null || $section !== null) {
                 throw new InvalidConfigException("linkedRecords field '$key': config.defaultsFrom needs config.pick and no config.section.");
             }
-            if (!is_callable($defaultsFrom)) {
-                throw new InvalidConfigException("linkedRecords field '$key': config.defaultsFrom '$defaultsFrom' is not callable.");
+            // A static method only: a bare function name would let an element file call any global function
+            if (!str_contains($defaultsFrom, '::') || !is_callable($defaultsFrom)) {
+                throw new InvalidConfigException("linkedRecords field '$key': config.defaultsFrom '$defaultsFrom' is not a callable \"Class::method\".");
             }
         }
 
@@ -86,7 +87,8 @@ final class LinkedRecordsConfig
     /**
      * Records that apply while the list has no online row (config `defaultsFrom`,
      * "Class::method", called with the parent uuid): non-empty strings only,
-     * each once, in the order returned.
+     * each once, in the order returned. A method that fails is logged and gives
+     * no picks: the parent's form must still open.
      *
      * @return list<string>
      */
@@ -96,8 +98,16 @@ final class LinkedRecordsConfig
             return [];
         }
 
+        try {
+            $returned = (array)call_user_func($this->defaultsFrom, $parentUuid);
+        } catch (\Throwable $e) {
+            Yii::error("linkedRecords defaultsFrom '{$this->defaultsFrom}' failed for '$parentUuid': " . $e->getMessage(), __METHOD__);
+
+            return [];
+        }
+
         $picks = [];
-        foreach ((array)call_user_func($this->defaultsFrom, $parentUuid) as $pick) {
+        foreach ($returned as $pick) {
             if (is_string($pick) && $pick !== '' && !in_array($pick, $picks, true)) {
                 $picks[] = $pick;
             }

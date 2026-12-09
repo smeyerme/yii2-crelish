@@ -23,6 +23,11 @@ final class DefaultsFixture
     {
         return self::$picks;
     }
+
+    public static function boom(string $parent): array
+    {
+        throw new \RuntimeException('series lookup failed');
+    }
 }
 
 shortLinkApp();
@@ -239,6 +244,15 @@ $defaultsCfg = ['ctype' => 'eventsponsor', 'foreignKey' => 'event', 'pick' => 's
 check('defaultsFrom with section is refused', true, $throwsConfig($full + ['defaultsFrom' => 'DefaultsFixture::picks']));
 check('defaultsFrom without pick is refused', true, $throwsConfig(['ctype' => 'x', 'foreignKey' => 'event', 'title' => 'label', 'defaultsFrom' => 'DefaultsFixture::picks']));
 check('defaultsFrom that is not callable is refused', true, $throwsConfig($defaultsCfg + ['defaultsFrom' => 'Nope::nothing']));
+check('defaultsFrom must be "Class::method", not a global function', true, $throwsConfig($defaultsCfg + ['defaultsFrom' => 'time']));
+$boom = LinkedRecordsConfig::fromField($field($defaultsCfg + ['defaultsFrom' => 'DefaultsFixture::boom']), $definitionFor);
+check('a defaultsFrom that fails gives no default picks (the form still opens)', [], (function () use ($boom) {
+    try {
+        return $boom->defaultPicks('x');
+    } catch (\Throwable $e) {
+        return get_class($e);
+    }
+})());
 $d = LinkedRecordsConfig::fromField($field($defaultsCfg + ['defaultsFrom' => 'DefaultsFixture::picks']), $definitionFor);
 check('no defaultsFrom: no default picks', [], LinkedRecordsConfig::fromField($field($defaultsCfg), $definitionFor)->defaultPicks('x'));
 check('default texts', ['Solange hier nichts online ist, gilt:', 'Übernehmen und anpassen'], [$d->defaultsNotice, $d->defaultsButton]);
@@ -260,6 +274,10 @@ $ins('ee4', PE, 'pk4', null, null, 1);
 check('an online row whose pick is unpublished is not an online row', false, $svc->hasOnlineRow($d, PE));
 $ins('ee1', PE, 'pk1', null, null, 2);
 check('an online row with a published pick is', true, $svc->hasOnlineRow($d, PE));
+// Only records that exist are linked: defaultsFrom is project code, not trusted input
+const PF = 'parent-F';
+check('adopt skips uuids that are not pickable records', ['added' => 1, 'online' => 0], $svc->adopt($d, PF, ['missing', 'pk1']));
+check('only the existing record is linked', [['pk1', 1, 2]], $rowsOf(PF));
 check('adopted rows are v4 uuids with timestamps', true, (fn($r) => preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4/', $r['uuid']) === 1 && (int)$r['created'] > 1600000000)((new \yii\db\Query())->from('child')->where(['event' => PD, 'sponsor' => 'pk1'])->one($db)));
 
 echo "\nsearch\n";

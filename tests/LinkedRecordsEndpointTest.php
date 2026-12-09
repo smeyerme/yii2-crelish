@@ -393,6 +393,14 @@ namespace {
     check('panel with an online row has no defaults block', false, str_contains($htmlAfterAdopt, 'lr-defaults'));
     check('adopted rows are listed', true, str_contains($htmlAfterAdopt, 'Alpha AG') && str_contains($htmlAfterAdopt, 'data-lr-switch'));
     check('adopt on a field without defaultsFrom is 400', $bad, lrRun('adopt', $ctx));
+    // Two clicks at once: the second insert hits the unique index (simulated by a trigger) -> 409, nothing written
+    lrApp(9, 'POST');
+    Yii::$app->db->createCommand()->insert('fixture', ['uuid' => PARENT_C, 'title' => 'FBC 2027', 'state' => 2])->execute();
+    Yii::$app->db->getMasterPdo()->exec("CREATE TRIGGER lr_race BEFORE INSERT ON fixturechild WHEN NEW.sponsor = 'pk2' BEGIN SELECT RAISE(ABORT, 'UNIQUE constraint failed: fixturechild.event, fixturechild.sponsor'); END");
+    DefaultsFixture::$picks = ['pk1', 'pk2'];
+    $before = (int)(new Query())->from('fixturechild')->count('*', Yii::$app->db);
+    check('adopt racing another click: 409', \yii\web\ConflictHttpException::class, lrRun('adopt', $cctx));
+    check('adopt racing another click: nothing written', $before, (int)(new Query())->from('fixturechild')->count('*', Yii::$app->db));
     check('adopt is POST only', ['POST'], lrController()->behaviors()['verbs']['actions']['adopt'] ?? null);
     lrApp(null, 'POST', $xhr);
     check('guest: adopt is refused with a 403', ForbiddenHttpException::class, lrRun('adopt', $ctx));

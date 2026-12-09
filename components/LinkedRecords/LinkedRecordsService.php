@@ -71,30 +71,10 @@ class LinkedRecordsService
             throw new ConflictHttpException(self::alreadyLinkedMessage());
         }
 
-        $uuid = $this->uuid();
-        $now = time();
+        $row = $this->newRow($c, $parentUuid, $pickUuid, $picked ? 2 : 1, $this->maxSort($c, $parentUuid, $section, $subsection) + 1, $section, $subsection, time());
+        $this->db->createCommand()->insert($this->childTable, $row)->execute();
 
-        $row = [
-            'uuid' => $uuid,
-            $c->foreignKey => $parentUuid,
-            'state' => $picked ? 2 : 1,
-            $c->sort => $this->maxSort($c, $parentUuid, $section, $subsection) + 1,
-            'created' => $now,
-            'updated' => $now,
-        ];
-        if ($c->pick !== null) {
-            $row[$c->pick] = $pickUuid;
-        }
-        if ($c->section !== null) {
-            $row[$c->section] = $this->emptyToNull($section);
-        }
-        if ($c->subsection !== null) {
-            $row[$c->subsection] = $this->emptyToNull($subsection);
-        }
-
-        $this->db->createCommand()->insert($this->childTable, $row + $this->requiredDefaults())->execute();
-
-        return $uuid;
+        return $row['uuid'];
     }
 
     /**
@@ -136,8 +116,8 @@ class LinkedRecordsService
 
     /**
      * Links the picks online: those not yet linked are added after the existing
-     * rows (in the given order), those linked offline are put online. Running it
-     * again changes nothing.
+     * rows (in the given order), those linked offline are put online. Uuids that
+     * are no pickable record are skipped. Running it again changes nothing.
      *
      * @param list<string> $pickUuids
      * @return array{added:int,online:int}
@@ -149,22 +129,23 @@ class LinkedRecordsService
             return $result;
         }
 
+        $pickUuids = array_values(array_unique($pickUuids));
+        if ($this->pickTable !== null) {
+            $existing = (new Query())->select('uuid')->from($this->pickTable)->where(['uuid' => $pickUuids])->column($this->db);
+            $pickUuids = array_values(array_filter($pickUuids, fn(string $uuid) => in_array($uuid, $existing, true)));
+        }
+        if ($pickUuids === []) {
+            return $result;
+        }
+
         $transaction = $this->db->beginTransaction();
         try {
             $linked = (new Query())->select(['state', $c->pick])->from($this->childTable)->where([$c->foreignKey => $parentUuid, $c->pick => $pickUuids])->indexBy($c->pick)->column($this->db);
             $sort = $this->maxSort($c, $parentUuid, null, null);
             $now = time();
-            foreach (array_values(array_unique($pickUuids)) as $pick) {
+            foreach ($pickUuids as $pick) {
                 if (!array_key_exists($pick, $linked)) {
-                    $this->db->createCommand()->insert($this->childTable, [
-                        'uuid' => $this->uuid(),
-                        $c->foreignKey => $parentUuid,
-                        $c->pick => $pick,
-                        'state' => 2,
-                        $c->sort => ++$sort,
-                        'created' => $now,
-                        'updated' => $now,
-                    ] + $this->requiredDefaults())->execute();
+                    $this->db->createCommand()->insert($this->childTable, $this->newRow($c, $parentUuid, $pick, 2, ++$sort, null, null, $now))->execute();
                     $result['added']++;
                 } elseif ((int)$linked[$pick] !== 2) {
                     $result['online'] += $this->db->createCommand()->update($this->childTable, ['state' => 2, 'updated' => $now], [$c->foreignKey => $parentUuid, $c->pick => $pick])->execute() > 0 ? 1 : 0;
@@ -511,7 +492,35 @@ class LinkedRecordsService
         }
     }
 
-    private function emptyToNull(mixed $value): ?string
+    /**
+     * A new child row of the parent, with the columns the table requires.
+     *
+     * @return array<string,mixed> (uuid included)
+     */
+    private function newRow(LinkedRecordsConfig $c, string $parentUuid, ?string $pickUuid, int $state, int $sort, ?string $section, ?string $subsection, int $now): array
+    {
+        $row = [
+            'uuid' => $this->uuid(),
+            $c->foreignKey => $parentUuid,
+            'state' => $state,
+            $c->sort => $sort,
+            'created' => $now,
+            'updated' => $now,
+        ];
+        if ($c->pick !== null) {
+            $row[$c->pick] = $pickUuid;
+        }
+        if ($c->section !== null) {
+            $row[$c->section] = $this->emptyToNull($section);
+        }
+        if ($c->subsection !== null) {
+            $row[$c->subsection] = $this->emptyToNull($subsection);
+        }
+
+        return $row + $this->requiredDefaults();
+    }
+
+        private function emptyToNull(mixed $value): ?string
     {
         return $value === null || $value === '' ? null : (string)$value;
     }
