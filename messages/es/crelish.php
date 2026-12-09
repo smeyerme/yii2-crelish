@@ -41,4 +41,6 @@ return [
   'Password' => 'Contraseña',
   'Alphabetisch sortieren' => 'Ordenar alfabéticamente',
   'A–Z sortieren' => 'Ordenar A–Z',
+  'Solange hier nichts online ist, gilt:' => 'Mientras aquí no haya nada en línea, se aplica:',
+  'Übernehmen und anpassen' => 'Adoptar y adaptar',
 ];

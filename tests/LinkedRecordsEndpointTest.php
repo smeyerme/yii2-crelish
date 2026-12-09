@@ -62,6 +62,20 @@ namespace {
     use yii\web\BadRequestHttpException;
     use yii\web\ForbiddenHttpException;
 
+    /** defaultsFrom target of the "contacts" fixture field. */
+    final class DefaultsFixture
+    {
+        public static array $picks = [];
+        public static int $calls = 0;
+
+        public static function picks(string $parent): array
+        {
+            self::$calls++;
+
+            return self::$picks;
+        }
+    }
+
     /**
      * Logged-in user stub with a role
      */
@@ -124,6 +138,8 @@ namespace {
             $sponsorsField,
             ['key' => 'notes', 'label' => 'Notizen', 'type' => 'linkedRecords', 'virtual' => true, 'config' => ['ctype' => 'fixturenote', 'foreignKey' => 'event', 'title' => 'name']],
             ['key' => 'broken', 'label' => 'Kaputt', 'type' => 'linkedRecords', 'virtual' => true, 'config' => ['ctype' => 'fixturechild']],
+            ['key' => 'contacts', 'label' => 'Kontakt', 'type' => 'linkedRecords', 'virtual' => true, 'config' => ['ctype' => 'fixturechild', 'foreignKey' => 'event', 'pick' => 'sponsor', 'sort' => 'sortOrder', 'defaultsFrom' => 'DefaultsFixture::picks']],
+            ['key' => 'contactsBad', 'label' => 'Kontakt', 'type' => 'linkedRecords', 'virtual' => true, 'config' => ['ctype' => 'fixturechild', 'foreignKey' => 'event', 'pick' => 'sponsor', 'sort' => 'sortOrder', 'defaultsFrom' => 'Nope::nothing']],
         ]],
         'fixturechild' => ['key' => 'fixturechild', 'storage' => 'db', 'fields' => [
             ['key' => 'sponsor', 'label' => 'Sponsor', 'type' => 'relationSelect', 'config' => ['ctype' => 'fixturepicked']],
@@ -335,6 +351,41 @@ namespace {
     check('another parent is untouched', 1, (int)lrChild('cB')['sortOrder']);
     lrApp(9);
     check('GET is refused', \yii\web\MethodNotAllowedHttpException::class, lrRun('sort', $ctx + ['section' => 'partner']));
+
+    echo "\ndefaults\n";
+    const PARENT_C = 'p0000000-0000-4000-8000-00000000000c';
+    $cctx = ['parentCtype' => 'fixture', 'field' => 'contacts', 'parent' => PARENT_C];
+    $widgetFor = fn(string $key, ?string $uuid) => LinkedRecords::widget(['model' => (object)['uuid' => $uuid, 'ctype' => 'fixture'], 'formKey' => $key, 'data' => null, 'field' => json_decode(json_encode(array_values(array_filter($elements['fixture']['fields'], fn($f) => $f['key'] === $key))[0]))]);
+    lrApp(9);
+    Yii::$app->db->createCommand()->insert('fixture', ['uuid' => PARENT_C, 'title' => 'FBC 2027', 'state' => 2])->execute();
+    DefaultsFixture::$picks = ['pk1', 'pk2'];
+    $html = lrRun('panel', $cctx);
+    $html = is_string($html) ? $html : '';
+    check('panel without online row shows the defaults', true, str_contains($html, 'class="lr-defaults"') && str_contains($html, 'Alpha AG') && str_contains($html, 'data-lr-action="adopt"'));
+    check('defaults block: notice and button text', true, str_contains($html, 'Solange hier nichts online ist, gilt:') && str_contains($html, 'Übernehmen und anpassen'));
+    check('defaults titles are escaped', true, str_contains($html, 'Beta &lt;b&gt;GmbH&lt;/b&gt;'));
+    DefaultsFixture::$picks = [];
+    $htmlEmptyDefaults = lrRun('panel', $cctx);
+    check('empty defaults: no block', false, str_contains((string)$htmlEmptyDefaults, 'lr-defaults'));
+    DefaultsFixture::$calls = 0;
+    $htmlNew = $widgetFor('contacts', null);
+    check('unsaved parent: only the save note, callable not called', [true, false, 0], [str_contains($htmlNew, 'Erst speichern'), str_contains($htmlNew, 'lr-defaults'), DefaultsFixture::$calls]);
+    $htmlBad = $widgetFor('contactsBad', PARENT_C);
+    check('misconfigured defaultsFrom shows the config error', true, str_contains($htmlBad, 'lr-config-error'));
+    lrApp(9, 'POST');
+    Yii::$app->db->createCommand()->insert('fixture', ['uuid' => PARENT_C, 'title' => 'FBC 2027', 'state' => 2])->execute();
+    DefaultsFixture::$picks = ['pk1', 'pk2'];
+    $adoptResponse = lrRun('adopt', $cctx);
+    check('adopt endpoint', ['added' => 2, 'online' => 0], $adoptResponse);
+    $htmlAfterAdopt = $widgetFor('contacts', PARENT_C);
+    check('panel with an online row has no defaults block', false, str_contains($htmlAfterAdopt, 'lr-defaults'));
+    check('adopted rows are listed', true, str_contains($htmlAfterAdopt, 'Alpha AG') && str_contains($htmlAfterAdopt, 'data-lr-switch'));
+    check('adopt on a field without defaultsFrom is 400', $bad, lrRun('adopt', $ctx));
+    check('adopt is POST only', ['POST'], lrController()->behaviors()['verbs']['actions']['adopt'] ?? null);
+    lrApp(null, 'POST', $xhr);
+    check('guest: adopt is refused with a 403', ForbiddenHttpException::class, lrRun('adopt', $ctx));
+    $urls = preg_match('/data-urls="([^"]*)"/', $html, $m) ? json_decode(html_entity_decode($m[1]), true) : null;
+    check('adopt endpoint in the markup', '/crelish/linked-records/adopt', $urls['adopt'] ?? null);
 
     echo "\nremove\n";
     lrApp(9, 'POST');

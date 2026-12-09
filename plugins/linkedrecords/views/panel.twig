@@ -25,6 +25,18 @@
     <div class="alert alert-danger lr-error" role="alert" hidden
          data-message="{{ t('crelish', 'Die Änderung konnte nicht gespeichert werden.') }}"></div>
 
+    {% if defaults %}
+      <div class="lr-defaults">
+        <p class="lr-defaults-notice">{{ defaults.notice }}</p>
+        <ul class="lr-defaults-items">
+          {% for item in defaults.items %}
+            <li>{{ item is empty ? t('crelish', 'Ohne Titel') : item }}</li>
+          {% endfor %}
+        </ul>
+        <button type="button" class="btn btn-sm btn-outline-primary" data-lr-action="adopt">{{ defaults.button }}</button>
+      </div>
+    {% endif %}
+
     {% for section in sections %}
       <section class="lr-section{% if section.collapsed %} is-collapsed{% endif %}" data-lr-scope data-section="{{ section.value }}">
         <header class="lr-section-head">

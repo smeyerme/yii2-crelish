@@ -286,6 +286,10 @@
     'sort-alpha': function (root, button) {
       change(root, 'sort', { section: target(button).section }).catch(ignore);
     },
+    adopt: function (root, button) {
+      button.disabled = true;
+      change(root, 'adopt', {}).catch(function () { button.disabled = false; });
+    },
     'group-open': function (root, button) {
       var form = groupForm(button);
       form.hidden = false;

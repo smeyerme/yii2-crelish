@@ -24,6 +24,11 @@ use yii\helpers\Url;
  *               "section": "sponsorLevel", "subsection": "groupLabel", "sort": "sortOrder",
  *               "collapseOver": 30, "addLabel": "+ Sponsor", "alphaSort": ["supporter"]}}
  *
+ * `defaultsFrom` ("Class::method", called with the parent uuid, returning uuids of
+ * pickable records; needs `pick`, no `section`): while no row is online, the panel
+ * lists those records read-only (`defaultsNotice`) with a button (`defaultsButton`)
+ * that links them online after the existing rows.
+ *
  * `alphaSort` (true for every section, or a list of section values) adds an A-Z
  * button to those sections: one click sorts their groups by title, which drag-sort
  * can then change again.
@@ -77,8 +82,10 @@ class LinkedRecords extends CrelishFormWidget
     $createUrl = $config !== null && $error === null ? self::createUrl($config) : null;
 
     $sections = [];
+    $defaults = null;
     if ($parentUuid !== null && $config !== null && $service !== null && $error === null) {
       $sections = self::viewSections($config, $service->sections($config, $parentUuid));
+      $defaults = self::defaults($config, $service, $parentUuid);
     }
 
     return Yii::$app->getView()->renderFile(__DIR__ . '/views/panel.twig', [
@@ -88,6 +95,7 @@ class LinkedRecords extends CrelishFormWidget
       'parent' => $parentUuid,
       'error' => $error,
       'sections' => $sections,
+      'defaults' => $defaults,
       'hasPick' => $config?->pick !== null,
       'hasSubsection' => $config?->subsection !== null,
       'addLabel' => is_string($addLabel) && $addLabel !== '' ? $addLabel : Yii::t('crelish', '+ Eintrag'),
@@ -105,8 +113,29 @@ class LinkedRecords extends CrelishFormWidget
         'reorder' => Url::to(['/crelish/linked-records/reorder']),
         'sort' => Url::to(['/crelish/linked-records/sort']),
         'remove' => Url::to(['/crelish/linked-records/remove']),
+        'adopt' => Url::to(['/crelish/linked-records/adopt']),
       ],
     ]);
+  }
+
+  /**
+   * The read-only defaults block (config `defaultsFrom`): what applies while the
+   * list has no online row. Null when it has one, or when there are no defaults.
+   *
+   * @return array{notice:string,button:string,items:list<string>}|null
+   */
+  private static function defaults(LinkedRecordsConfig $config, LinkedRecordsService $service, string $parentUuid): ?array
+  {
+    if ($config->defaultsFrom === null || $service->hasOnlineRow($config, $parentUuid)) {
+      return null;
+    }
+
+    $items = array_column($service->pickTitles($config, $config->defaultPicks($parentUuid)), 'title');
+    if ($items === []) {
+      return null;
+    }
+
+    return ['notice' => $config->defaultsNotice, 'button' => $config->defaultsButton, 'items' => $items];
   }
 
   /**

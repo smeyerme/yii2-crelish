@@ -52,6 +52,7 @@ class LinkedRecordsController extends Controller
           'reorder' => ['POST'],
           'sort' => ['POST'],
           'remove' => ['POST'],
+          'adopt' => ['POST'],
         ],
       ],
     ];
@@ -156,6 +157,27 @@ class LinkedRecordsController extends Controller
     }
 
     return ['changed' => $service->sortAlphabetically($config, $parent, $section)];
+  }
+
+  /**
+   * The defaults button: links the field's defaultsFrom records online.
+   *
+   * @return array{added:int,online:int}
+   */
+  public function actionAdopt(): array
+  {
+    [$config, $service, $parent] = $this->context();
+
+    if ($config->defaultsFrom === null) {
+      throw new BadRequestHttpException('This field has no defaults.');
+    }
+
+    try {
+      return $service->adopt($config, $parent, $config->defaultPicks($parent));
+    } catch (IntegrityException $e) {
+      // Two clicks at once: the unique index refused the second insert
+      throw new ConflictHttpException(LinkedRecordsService::alreadyLinkedMessage(), 0, $e);
+    }
   }
 
   /**

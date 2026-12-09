@@ -41,4 +41,6 @@ return [
   'Password' => 'Mot de passe',
   'Alphabetisch sortieren' => 'Trier par ordre alphabétique',
   'A–Z sortieren' => 'Trier A–Z',
+  'Solange hier nichts online ist, gilt:' => 'Tant que rien n\'est en ligne ici, s\'applique :',
+  'Übernehmen und anpassen' => 'Reprendre et adapter',
 ];

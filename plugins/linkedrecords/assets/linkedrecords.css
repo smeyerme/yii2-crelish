@@ -20,6 +20,23 @@
   margin-bottom: 0.5rem;
 }
 
+.crelish-linked-records .lr-defaults {
+  border: 1px dashed var(--color-border);
+  border-radius: var(--border-radius-md);
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.crelish-linked-records .lr-defaults-notice {
+  margin: 0 0 0.25rem;
+}
+
+.crelish-linked-records .lr-defaults-items {
+  margin: 0 0 0.5rem;
+  padding-left: 1.25rem;
+}
+
 .crelish-linked-records .lr-section {
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius-md);

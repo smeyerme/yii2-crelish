@@ -242,4 +242,6 @@ return [
   'Password' => 'Passwort',
   'Alphabetisch sortieren' => 'Alphabetisch sortieren',
   'A–Z sortieren' => 'A–Z sortieren',
+  'Solange hier nichts online ist, gilt:' => 'Solange hier nichts online ist, gilt:',
+  'Übernehmen und anpassen' => 'Übernehmen und anpassen',
 ];
