@@ -98,6 +98,82 @@ class LinkedRecordsService
     }
 
     /**
+     * Whether any row of the parent is online (2).
+     */
+    public function hasOnlineRow(LinkedRecordsConfig $c, string $parentUuid): bool
+    {
+        return (new Query())->from($this->childTable)->where([$c->foreignKey => $parentUuid, 'state' => 2])->exists($this->db);
+    }
+
+    /**
+     * Titles of pickable records, in the order given; unknown uuids are dropped.
+     *
+     * @param list<string> $pickUuids
+     * @return list<array{uuid:string,title:string}>
+     */
+    public function pickTitles(LinkedRecordsConfig $c, array $pickUuids): array
+    {
+        if ($this->pickTable === null || $c->pick === null || $pickUuids === []) {
+            return [];
+        }
+
+        $titles = (new Query())->select(['systitle', 'uuid'])->from($this->pickTable)->where(['uuid' => array_values($pickUuids)])->indexBy('uuid')->column($this->db);
+        $result = [];
+        foreach ($pickUuids as $uuid) {
+            if (array_key_exists($uuid, $titles)) {
+                $result[] = ['uuid' => $uuid, 'title' => (string)$titles[$uuid]];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Links the picks online: those not yet linked are added after the existing
+     * rows (in the given order), those linked offline are put online. Running it
+     * again changes nothing.
+     *
+     * @param list<string> $pickUuids
+     * @return array{added:int,online:int}
+     */
+    public function adopt(LinkedRecordsConfig $c, string $parentUuid, array $pickUuids): array
+    {
+        $result = ['added' => 0, 'online' => 0];
+        if ($c->pick === null || $pickUuids === []) {
+            return $result;
+        }
+
+        $transaction = $this->db->beginTransaction();
+        try {
+            $linked = (new Query())->select(['state', $c->pick])->from($this->childTable)->where([$c->foreignKey => $parentUuid, $c->pick => $pickUuids])->indexBy($c->pick)->column($this->db);
+            $sort = $this->maxSort($c, $parentUuid, null, null);
+            $now = time();
+            foreach (array_values(array_unique($pickUuids)) as $pick) {
+                if (!array_key_exists($pick, $linked)) {
+                    $this->db->createCommand()->insert($this->childTable, [
+                        'uuid' => $this->uuid(),
+                        $c->foreignKey => $parentUuid,
+                        $c->pick => $pick,
+                        'state' => 2,
+                        $c->sort => ++$sort,
+                        'created' => $now,
+                        'updated' => $now,
+                    ] + $this->requiredDefaults())->execute();
+                    $result['added']++;
+                } elseif ((int)$linked[$pick] !== 2) {
+                    $result['online'] += $this->db->createCommand()->update($this->childTable, ['state' => 2, 'updated' => $now], [$c->foreignKey => $parentUuid, $c->pick => $pick])->execute() > 0 ? 1 : 0;
+                }
+            }
+            $transaction->commit();
+        } catch (\Throwable $e) {
+            $transaction->rollBack();
+            throw $e;
+        }
+
+        return $result;
+    }
+
+    /**
      * @param list<string> $childUuids
      * @return int rows changed
      */

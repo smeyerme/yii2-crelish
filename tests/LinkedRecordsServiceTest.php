@@ -14,6 +14,17 @@ require __DIR__ . '/shortlink/bootstrap.php';
 use giantbits\crelish\components\LinkedRecords\LinkedRecordsConfig;
 use giantbits\crelish\components\LinkedRecords\LinkedRecordsService;
 
+/** defaultsFrom target of the "defaults" block. */
+final class DefaultsFixture
+{
+    public static array $picks = [];
+
+    public static function picks(string $parent): array
+    {
+        return self::$picks;
+    }
+}
+
 shortLinkApp();
 $db = Yii::$app->db;
 
@@ -212,6 +223,38 @@ check('returns the rows changed', 7, $changed);
 check('groups stay in the same order', [null, 'Dup', 'Galerie'], array_column($svc->sections($alphaOne, PS)[4]['groups'], 'value'));
 check('sorting again changes nothing', 0, $svc->sortAlphabetically($alphaOne, PS, 'supporter'));
 check('levels and groups unchanged', ['supporter', 'Galerie'], array_values((new \yii\db\Query())->select(['sponsorLevel', 'groupLabel'])->from('child')->where(['uuid' => 'g1'])->one($db)));
+
+echo "\ndefaults\n";
+$throwsConfig = function (array $config) use ($field, $definitionFor): bool {
+    try {
+        LinkedRecordsConfig::fromField($field($config), $definitionFor);
+    } catch (\yii\base\InvalidConfigException) {
+        return true;
+    }
+
+    return false;
+};
+$rowsOf = fn(string $parent) => array_map(fn($r) => [$r['sponsor'], (int)$r['sortOrder'], (int)$r['state']], (new \yii\db\Query())->select(['sponsor', 'sortOrder', 'state'])->from('child')->where(['event' => $parent])->orderBy('sortOrder')->all($db));
+$defaultsCfg = ['ctype' => 'eventsponsor', 'foreignKey' => 'event', 'pick' => 'sponsor', 'sort' => 'sortOrder'];
+check('defaultsFrom with section is refused', true, $throwsConfig($full + ['defaultsFrom' => 'DefaultsFixture::picks']));
+check('defaultsFrom without pick is refused', true, $throwsConfig(['ctype' => 'x', 'foreignKey' => 'event', 'title' => 'label', 'defaultsFrom' => 'DefaultsFixture::picks']));
+check('defaultsFrom that is not callable is refused', true, $throwsConfig($defaultsCfg + ['defaultsFrom' => 'Nope::nothing']));
+$d = LinkedRecordsConfig::fromField($field($defaultsCfg + ['defaultsFrom' => 'DefaultsFixture::picks']), $definitionFor);
+check('no defaultsFrom: no default picks', [], LinkedRecordsConfig::fromField($field($defaultsCfg), $definitionFor)->defaultPicks('x'));
+check('default texts', ['Solange hier nichts online ist, gilt:', 'Übernehmen und anpassen'], [$d->defaultsNotice, $d->defaultsButton]);
+check('own texts', ['N', 'B'], (fn($x) => [$x->defaultsNotice, $x->defaultsButton])(LinkedRecordsConfig::fromField($field($defaultsCfg + ['defaultsFrom' => 'DefaultsFixture::picks', 'defaultsNotice' => 'N', 'defaultsButton' => 'B']), $definitionFor)));
+const PD = 'parent-D';
+DefaultsFixture::$picks = ['pk2', '', 7, 'pk1', 'pk2'];
+check('defaultPicks keeps strings, once, in order', ['pk2', 'pk1'], $d->defaultPicks(PD));
+check('pickTitles in input order, unknown dropped', [['uuid' => 'pk2', 'title' => 'Beta GmbH'], ['uuid' => 'pk1', 'title' => 'Alpha AG']], $svc->pickTitles($d, ['pk2', 'missing', 'pk1']));
+$ins('dd3', PD, 'pk3', null, null, 4, 1);
+check('no online row', false, $svc->hasOnlineRow($d, PD));
+check('adopt of nothing changes nothing', ['added' => 0, 'online' => 0], $svc->adopt($d, PD, []));
+check('adopt adds the missing, re-enables the linked', ['added' => 2, 'online' => 1], $svc->adopt($d, PD, ['pk2', 'pk3', 'pk1']));
+check('order after the existing rows, all online', [['pk3', 4, 2], ['pk2', 5, 2], ['pk1', 6, 2]], $rowsOf(PD));
+check('now an online row', true, $svc->hasOnlineRow($d, PD));
+check('adopting again changes nothing', ['added' => 0, 'online' => 0], $svc->adopt($d, PD, ['pk2', 'pk3', 'pk1']));
+check('adopted rows are v4 uuids with timestamps', true, (fn($r) => preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4/', $r['uuid']) === 1 && (int)$r['created'] > 1600000000)((new \yii\db\Query())->from('child')->where(['event' => PD, 'sponsor' => 'pk1'])->one($db)));
 
 echo "\nsearch\n";
 check('search by systitle, state <> 0, ordered', [['uuid' => 'pk1', 'title' => 'Alpha AG'], ['uuid' => 'pk4', 'title' => 'Alphabet']], $svc->search($c, 'parent-C', 'Alph'));

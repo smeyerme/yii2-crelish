@@ -2,6 +2,7 @@
 
 namespace giantbits\crelish\components\LinkedRecords;
 
+use Yii;
 use yii\base\InvalidConfigException;
 
 /**
@@ -25,6 +26,9 @@ final class LinkedRecordsConfig
         public readonly int $collapseOver,
         public readonly array $sectionItems,
         public readonly bool|array $alphaSort = false,
+        public readonly ?string $defaultsFrom = null,
+        public readonly string $defaultsNotice = '',
+        public readonly string $defaultsButton = '',
     ) {
     }
 
@@ -52,6 +56,16 @@ final class LinkedRecordsConfig
 
         $section = self::string($config['section'] ?? null);
 
+        $defaultsFrom = self::string($config['defaultsFrom'] ?? null);
+        if ($defaultsFrom !== null) {
+            if ($pick === null || $section !== null) {
+                throw new InvalidConfigException("linkedRecords field '$key': config.defaultsFrom needs config.pick and no config.section.");
+            }
+            if (!is_callable($defaultsFrom)) {
+                throw new InvalidConfigException("linkedRecords field '$key': config.defaultsFrom '$defaultsFrom' is not callable.");
+            }
+        }
+
         return new self(
             $ctype,
             $foreignKey,
@@ -63,7 +77,33 @@ final class LinkedRecordsConfig
             isset($config['collapseOver']) ? (int)$config['collapseOver'] : 30,
             $section === null ? [] : self::sectionItems($definitionFor($ctype), $section),
             self::alphaSort($config['alphaSort'] ?? null),
+            $defaultsFrom,
+            self::string($config['defaultsNotice'] ?? null) ?? Yii::t('crelish', 'Solange hier nichts online ist, gilt:'),
+            self::string($config['defaultsButton'] ?? null) ?? Yii::t('crelish', 'Übernehmen und anpassen'),
         );
+    }
+
+    /**
+     * Records that apply while the list has no online row (config `defaultsFrom`,
+     * "Class::method", called with the parent uuid): non-empty strings only,
+     * each once, in the order returned.
+     *
+     * @return list<string>
+     */
+    public function defaultPicks(string $parentUuid): array
+    {
+        if ($this->defaultsFrom === null) {
+            return [];
+        }
+
+        $picks = [];
+        foreach ((array)call_user_func($this->defaultsFrom, $parentUuid) as $pick) {
+            if (is_string($pick) && $pick !== '' && !in_array($pick, $picks, true)) {
+                $picks[] = $pick;
+            }
+        }
+
+        return $picks;
     }
 
     /**
