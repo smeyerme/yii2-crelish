@@ -98,11 +98,17 @@ class LinkedRecordsService
     }
 
     /**
-     * Whether any row of the parent is online (2).
+     * Whether any row of the parent is online (2). With a pick, the picked record must be
+     * published (2) too, when its table has a state: a public page shows only those.
      */
     public function hasOnlineRow(LinkedRecordsConfig $c, string $parentUuid): bool
     {
-        return (new Query())->from($this->childTable)->where([$c->foreignKey => $parentUuid, 'state' => 2])->exists($this->db);
+        $query = (new Query())->from(['c' => $this->childTable])->where(['c.' . $c->foreignKey => $parentUuid, 'c.state' => 2]);
+        if ($c->pick !== null && $this->pickTable !== null && isset($this->db->getTableSchema($this->pickTable)?->columns['state'])) {
+            $query->innerJoin(['p' => $this->pickTable], 'p.uuid = c.' . $this->db->quoteColumnName($c->pick))->andWhere(['p.state' => 2]);
+        }
+
+        return $query->exists($this->db);
     }
 
     /**

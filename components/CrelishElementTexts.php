@@ -21,7 +21,7 @@ use Yii;
 class CrelishElementTexts
 {
   /** Keys whose string value is interface text. */
-  private const TEXT_KEYS = ['label', 'labelSingular', 'helpText', 'placeholder', 'hint', 'description', 'title'];
+  private const TEXT_KEYS = ['label', 'labelSingular', 'helpText', 'placeholder', 'hint', 'description', 'title', 'addLabel', 'createLabel', 'defaultsNotice', 'defaultsButton'];
 
   /** Keys holding data or validation, never interface text: not descended into. */
   private const SKIP_KEYS = ['default', 'defaults', 'examples', 'enum', 'const', 'rules'];

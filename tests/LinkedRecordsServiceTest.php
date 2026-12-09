@@ -254,6 +254,12 @@ check('adopt adds the missing, re-enables the linked', ['added' => 2, 'online' =
 check('order after the existing rows, all online', [['pk3', 4, 2], ['pk2', 5, 2], ['pk1', 6, 2]], $rowsOf(PD));
 check('now an online row', true, $svc->hasOnlineRow($d, PD));
 check('adopting again changes nothing', ['added' => 0, 'online' => 0], $svc->adopt($d, PD, ['pk2', 'pk3', 'pk1']));
+// The website shows only published records: a row online for an unpublished pick does not count
+const PE = 'parent-E';
+$ins('ee4', PE, 'pk4', null, null, 1);
+check('an online row whose pick is unpublished is not an online row', false, $svc->hasOnlineRow($d, PE));
+$ins('ee1', PE, 'pk1', null, null, 2);
+check('an online row with a published pick is', true, $svc->hasOnlineRow($d, PE));
 check('adopted rows are v4 uuids with timestamps', true, (fn($r) => preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4/', $r['uuid']) === 1 && (int)$r['created'] > 1600000000)((new \yii\db\Query())->from('child')->where(['event' => PD, 'sponsor' => 'pk1'])->one($db)));
 
 echo "\nsearch\n";

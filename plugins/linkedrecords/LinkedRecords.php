@@ -3,6 +3,7 @@
 namespace giantbits\crelish\plugins\linkedrecords;
 
 use giantbits\crelish\components\CrelishDynamicModel;
+use giantbits\crelish\components\CrelishElementTexts;
 use giantbits\crelish\components\CrelishFormWidget;
 use giantbits\crelish\components\CrelishModelResolver;
 use giantbits\crelish\components\LinkedRecords\LinkedRecordsConfig;
@@ -98,11 +99,11 @@ class LinkedRecords extends CrelishFormWidget
       'defaults' => $defaults,
       'hasPick' => $config?->pick !== null,
       'hasSubsection' => $config?->subsection !== null,
-      'addLabel' => is_string($addLabel) && $addLabel !== '' ? $addLabel : Yii::t('crelish', '+ Eintrag'),
+      'addLabel' => is_string($addLabel) && $addLabel !== '' ? CrelishElementTexts::text($addLabel) : Yii::t('crelish', '+ Eintrag'),
       'createUrl' => $createUrl,
       'createLabel' => match (true) {
         $createUrl === null => null,
-        is_string($createLabel) && $createLabel !== '' => $createLabel,
+        is_string($createLabel) && $createLabel !== '' => CrelishElementTexts::text($createLabel),
         default => '+ ' . self::createLabel($config),
       },
       'urls' => [
@@ -135,7 +136,12 @@ class LinkedRecords extends CrelishFormWidget
       return null;
     }
 
-    return ['notice' => $config->defaultsNotice, 'button' => $config->defaultsButton, 'items' => $items];
+    // The field's own texts in the editor's language (project catalog messages/<lang>/elements.php)
+    return [
+      'notice' => CrelishElementTexts::text($config->defaultsNotice),
+      'button' => CrelishElementTexts::text($config->defaultsButton),
+      'items' => $items,
+    ];
   }
 
   /**

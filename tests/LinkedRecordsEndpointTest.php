@@ -138,7 +138,7 @@ namespace {
             $sponsorsField,
             ['key' => 'notes', 'label' => 'Notizen', 'type' => 'linkedRecords', 'virtual' => true, 'config' => ['ctype' => 'fixturenote', 'foreignKey' => 'event', 'title' => 'name']],
             ['key' => 'broken', 'label' => 'Kaputt', 'type' => 'linkedRecords', 'virtual' => true, 'config' => ['ctype' => 'fixturechild']],
-            ['key' => 'contacts', 'label' => 'Kontakt', 'type' => 'linkedRecords', 'virtual' => true, 'config' => ['ctype' => 'fixturechild', 'foreignKey' => 'event', 'pick' => 'sponsor', 'sort' => 'sortOrder', 'defaultsFrom' => 'DefaultsFixture::picks']],
+            ['key' => 'contacts', 'label' => 'Kontakt', 'type' => 'linkedRecords', 'virtual' => true, 'config' => ['ctype' => 'fixturechild', 'foreignKey' => 'event', 'pick' => 'sponsor', 'sort' => 'sortOrder', 'defaultsFrom' => 'DefaultsFixture::picks', 'defaultsNotice' => 'Es gilt die Reihe:', 'defaultsButton' => 'Anpassen', 'addLabel' => '+ Person', 'createLabel' => '+ Neue Person']],
             ['key' => 'contactsBad', 'label' => 'Kontakt', 'type' => 'linkedRecords', 'virtual' => true, 'config' => ['ctype' => 'fixturechild', 'foreignKey' => 'event', 'pick' => 'sponsor', 'sort' => 'sortOrder', 'defaultsFrom' => 'Nope::nothing']],
         ]],
         'fixturechild' => ['key' => 'fixturechild', 'storage' => 'db', 'fields' => [
@@ -362,7 +362,7 @@ namespace {
     $html = lrRun('panel', $cctx);
     $html = is_string($html) ? $html : '';
     check('panel without online row shows the defaults', true, str_contains($html, 'class="lr-defaults"') && str_contains($html, 'Alpha AG') && str_contains($html, 'data-lr-action="adopt"'));
-    check('defaults block: notice and button text', true, str_contains($html, 'Solange hier nichts online ist, gilt:') && str_contains($html, 'Übernehmen und anpassen'));
+    check('defaults block: notice and button text from the field', true, str_contains($html, 'Es gilt die Reihe:') && str_contains($html, '>Anpassen<'));
     check('defaults titles are escaped', true, str_contains($html, 'Beta &lt;b&gt;GmbH&lt;/b&gt;'));
     DefaultsFixture::$picks = [];
     $htmlEmptyDefaults = lrRun('panel', $cctx);
@@ -370,6 +370,18 @@ namespace {
     DefaultsFixture::$calls = 0;
     $htmlNew = $widgetFor('contacts', null);
     check('unsaved parent: only the save note, callable not called', [true, false, 0], [str_contains($htmlNew, 'Erst speichern'), str_contains($htmlNew, 'lr-defaults'), DefaultsFixture::$calls]);
+    // Editors in other languages: the field's texts come from the project's element-text catalog
+    @mkdir("$root/messages/fr", 0777, true);
+    file_put_contents("$root/messages/fr/elements.php", '<?php return ' . var_export(['Es gilt die Reihe:' => 'La série s\'applique :', 'Anpassen' => 'Adapter', '+ Person' => '+ Personne', '+ Neue Person' => '+ Nouvelle personne'], true) . ';');
+    \giantbits\crelish\components\CrelishElementTexts::reset();
+    DefaultsFixture::$picks = ['pk1'];
+    Yii::$app->language = 'fr';
+    $htmlFr = $widgetFor('contacts', PARENT_C);
+    Yii::$app->language = 'de';
+    \giantbits\crelish\components\CrelishElementTexts::reset();
+    check('panel texts in the editor language', [true, true, true, true], [str_contains($htmlFr, 'La série s&#039;applique :') || str_contains($htmlFr, "La série s'applique :"), str_contains($htmlFr, '>Adapter<'), str_contains($htmlFr, '+ Personne'), str_contains($htmlFr, '+ Nouvelle personne')]);
+    $collected = \giantbits\crelish\components\CrelishElementTexts::collect(json_decode(json_encode($elements['fixture'])));
+    check('the catalog collector finds the panel texts', [true, true, true, true], array_map(fn($t) => in_array($t, $collected, true), ['Es gilt die Reihe:', 'Anpassen', '+ Person', '+ Neue Person']));
     $htmlBad = $widgetFor('contactsBad', PARENT_C);
     check('misconfigured defaultsFrom shows the config error', true, str_contains($htmlBad, 'lr-config-error'));
     lrApp(9, 'POST');
